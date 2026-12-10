@@ -1,0 +1,96 @@
+# IFDCR
+
+Field diagnostic tool for **Delta IFD9506 / IFD9507** RS-485 ↔ Ethernet gateways and **Delta PLCs**.
+Plug a laptop into the box, follow 5 steps, and get a clear answer: *what is broken, and who has to fix it* (vendor / IT / on site / hardware).
+
+**ภาษาไทยอยู่ด้านล่าง** · English · 中文 in the app
+
+> **Read-only.** IFDCR only sends Modbus function 03/04 (read). It never writes to the IFD or the PLC.
+
+## Download
+
+Go to **[Releases → latest](https://github.com/Smild77/IFDCR/releases/tag/latest)** and download `IFDCR.exe` (Windows 10/11, no install needed).
+Windows SmartScreen may warn because the file is not signed: *More info → Run anyway*.
+
+## What it checks
+
+```
+PLC ──RS-485── IFD9506/9507 ──LAN── laptop        (or: PLC with LAN ──LAN── laptop)
+```
+
+| Step | What happens |
+|---|---|
+| 1. Setup | Machine name, the IP it *should* have (optional), PLC station ID, laptop LAN port |
+| 2. Front panel | Pick the LED states, the 2-digit display code and the rotary switches → instant meaning (e.g. *RS485 LED steady = D+/D- swapped*) |
+| 3. Network | Laptop link, ping expected IP, then factory IP `192.168.1.5`, subnet search, Modbus TCP port. Can give the laptop a temporary IP (and restore it) |
+| 4. Device check | Reads the IFD's own settings (model, firmware, station, baud, format, ASCII/RTU, error code), then asks the PLC for one register **through** the IFD. If the PLC does not answer, it tells you which knob position to try next |
+| 5. Summary | Main problem + who fixes it. **Save to Excel** (`IFDCR_results.xlsx`, one row per check) or **Don't save**. Copy as text for LINE/e-mail |
+
+Optional **USB-485 scanner** (Tools menu): connect the PLC's RS-485 wires to a USB-RS485 adapter and it finds the PLC's baud / format / mode / ID automatically.
+
+PLCs with a built-in LAN port are supported too; the tool detects an IFD box by itself (model code `0x0200` = IFD9506, `0x0201` = IFD9507).
+
+## Still to confirm on real hardware
+
+These are not stated clearly in Delta's manuals; the tool tries the likely options and logs what it found:
+
+1. Modbus TCP port of the IFD (default **502**)
+2. Which Modbus unit ID returns the IFD's *own* registers (tries the address switch value, 255, 0, 1)
+3. Bit layout of BR4 (data format / ASCII-RTU) — compare the decoded value with the front switches
+4. Whether switch changes need a power cycle
+
+Please send the log file (Tools → Open log folder) after the first bench test.
+
+## Files it creates (next to the exe)
+
+- `IFDCR_results.xlsx` — only when you press *Save to Excel*
+- `logs/ifdcr_YYYYMMDD.log` — detailed log with every Modbus request/reply (send this when reporting a problem)
+- `temp_ip_state.json` — only while a temporary laptop IP is active (so it can always be restored)
+
+Results and logs are ignored by git and never uploaded.
+
+## Development
+
+```bash
+pip install -r requirements.txt pytest
+python run.py               # start the app
+python -m pytest -q tests   # tests use a simulated IFD gateway and PLCs
+```
+
+Every push to `main` runs the tests on Windows, builds `IFDCR.exe` with PyInstaller and refreshes the `latest` release. Tag `v1.0.0` to publish a versioned release.
+
+```
+ifdcr/
+  modbus.py     read-only Modbus TCP / RTU / ASCII (no write function codes exist)
+  delta.py      IFD9506/9507 registers, switch tables, PLC probing, next-setting suggestions
+  net.py        adapters, ping, port check, subnet search, temporary laptop IP (Windows netsh + UAC)
+  diagnosis.py  facts → findings (pass/info/warn/fail, who fixes) — pure logic
+  usb485.py     optional serial scanner
+  gui.py        tkinter wizard
+  excel.py      results file
+  locales/      en.json, th.json, zh.json
+```
+
+Sources: Delta IFD9506 / IFD9507 instruction sheets and application manuals.
+
+---
+
+## ภาษาไทย
+
+**IFDCR** คือเครื่องมือเช็คหน้างานสำหรับกล่อง **Delta IFD9506 / IFD9507** และ **PLC ของ Delta** เสียบโน้ตบุ๊กเข้ากล่อง ทำตาม 5 ขั้นตอน แล้วได้คำตอบว่า **พังตรงไหน และใครต้องแก้** (vendor / IT / หน้างาน / ฮาร์ดแวร์)
+
+> **อ่านอย่างเดียว** ใช้แค่ Modbus function 03/04 ไม่เขียนค่าใดๆ ลง IFD หรือ PLC
+
+### ดาวน์โหลด
+เข้า **[Releases → latest](https://github.com/Smild77/IFDCR/releases/tag/latest)** แล้วโหลด `IFDCR.exe` (Windows 10/11 ไม่ต้องติดตั้ง) ถ้า Windows เตือน ให้กด *More info → Run anyway*
+
+### วิธีใช้หน้างาน
+1. ถอดสาย LAN ที่เสียบกล่อง IFD อยู่ แล้วเสียบสายจากโน้ตบุ๊กแทน (สาย RS-485 ไม่ต้องแตะ)
+2. เปิดโปรแกรม กรอกชื่อเครื่อง, IP ที่ควรเป็น (ไม่รู้เว้นว่างได้) และ PLC ID
+3. ดูหน้ากล่อง: เลือกสถานะไฟ, รหัสบนจอ และค่าปุ่มหมุน โปรแกรมแปลความหมายให้ทันที
+4. กดเช็ค network → กดเช็คอุปกรณ์ ถ้า PLC ไม่ตอบ โปรแกรมจะบอกว่าให้หมุนปุ่มไปค่าไหนต่อ
+5. ดูสรุปผล แล้วเลือก **บันทึกลง Excel** หรือ **ไม่บันทึก** และกดคัดลอกเป็นข้อความไปส่งใน LINE ได้
+6. เสร็จแล้วเสียบสาย LAN เดิมคืน (ถ้าตั้ง IP ชั่วคราวให้โน้ตบุ๊กไว้ โปรแกรมจะถามให้คืนค่าก่อนปิด)
+
+### เมื่อเจอปัญหา
+ส่งไฟล์ log มา (เมนู เครื่องมือ → เปิดโฟลเดอร์ log) พร้อมรูปหน้าจอ

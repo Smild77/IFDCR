@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.spec
+# field data stays on the laptop, never in git
+IFDCR_results.xlsx
+*.xlsx
+logs/
+temp_ip_state.json
+.ifdcr_write_test
