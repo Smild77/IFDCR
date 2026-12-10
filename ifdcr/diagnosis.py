@@ -8,11 +8,11 @@ from . import delta
 from .delta import (BAUD_KNOB, FORMAT_KNOB, DISPLAY_CODES, ADDRESS_MIN, ADDRESS_MAX,
                     knob_address)
 from .net import FACTORY_IP
-from .session import Session, KIND_IFD, KIND_PLC_LAN
+from .session import Session, KIND_IFD, KIND_PLC_LAN, TAP_SWITCH, TAP_DIRECT
 
 PASS, INFO, WARN, FAIL = "pass", "info", "warn", "fail"
 LEVEL_RANK = {PASS: 0, INFO: 1, WARN: 2, FAIL: 3}
-STAGES = ["panel", "laptop", "network", "ifd", "plc"]
+STAGES = ["panel", "laptop", "network", "ifd", "plc", "speed", "path"]
 SLAVE_CODES = ("01", "02", "03", "04", "0B")
 
 
@@ -105,6 +105,18 @@ def _network(s: Session, out: list[Finding]) -> None:
     if not n.ran or n.adapter_up is False:
         return
     exp = s.expected_ip
+    if s.tap == TAP_SWITCH:
+        # From the switch we only test the IP the system uses; no factory-IP guessing.
+        if n.used_ip:
+            out.append(Finding("network", PASS, "ping_ok", params={"ip": n.used_ip}))
+            if n.port_open:
+                out.append(Finding("network", PASS, "port_ok", params={"port": s.modbus_port}))
+            elif n.port_open is False:
+                out.append(Finding("network", FAIL, "port_closed_switch", "it",
+                                   {"port": s.modbus_port, "ip": n.used_ip}))
+        else:
+            out.append(Finding("network", FAIL, "no_ping_switch", "it", {"expected": exp or "?"}))
+        return
     if exp and n.ping_expected:
         out.append(Finding("network", PASS, "ping_ok", params={"ip": exp}))
     elif exp and n.ping_factory:
@@ -214,6 +226,41 @@ def _usb485(s: Session, out: list[Finding]) -> None:
                            {**params, "diffs": ", ".join(diffs)}))
 
 
+def _speed(s: Session, out: list[Finding]) -> None:
+    sp = s.speed
+    if sp is None:
+        if s.speed_tried:
+            out.append(Finding("speed", INFO, "speed_unknown", params={"regs": s.sys_regs}))
+        return
+    p = {"regs": sp.total_regs, "ms": round(sp.total_ms), "timeout": round(sp.timeout_ms),
+         "chunk": sp.chunk, "req": sp.requests, "per": round(sp.chunk_ms),
+         "baud": sp.baud or "-", "rec": sp.recommend or "-",
+         "rec_knob": delta.BAUD_TO_KNOB.get(sp.recommend, "?") if sp.recommend else "?"}
+    if sp.ratio > 1.0:
+        key = "speed_slow" if sp.recommend and sp.baud and sp.recommend > sp.baud else "speed_slow_any"
+        out.append(Finding("speed", FAIL, key, "vendor", p))
+    elif sp.ratio > 0.5:
+        key = "speed_warn" if sp.recommend and sp.baud and sp.recommend > sp.baud else "speed_warn_any"
+        out.append(Finding("speed", WARN, key, "vendor", p))
+    else:
+        out.append(Finding("speed", PASS, "speed_ok", params=p))
+
+
+def _path(s: Session, out: list[Finding]) -> None:
+    prev = s.previous
+    if not prev or prev.get("tap") == s.tap or s.plc is None:
+        return
+    cur = s.snapshot()
+    direct, switch = (cur, prev) if s.tap == TAP_DIRECT else (prev, cur)
+    p = {"t_direct": direct["time"], "t_switch": switch["time"]}
+    if not direct["plc_ok"]:
+        out.append(Finding("path", INFO, "path_direct_fail", params=p))
+    elif not switch["plc_ok"]:
+        out.append(Finding("path", FAIL, "path_switch_fail", "it", p))
+    else:
+        out.append(Finding("path", PASS, "path_both_ok", params=p))
+
+
 def diagnose(s: Session) -> list[Finding]:
     out: list[Finding] = []
     if s.kind == KIND_IFD:
@@ -223,6 +270,11 @@ def diagnose(s: Session) -> list[Finding]:
     _ifd(s, out)
     _plc(s, out)
     _usb485(s, out)
+    _speed(s, out)
+    _path(s, out)
+    # Everything we can see works: point at what we cannot see from here.
+    if s.plc is not None and s.plc.kind == delta.PLC_OK and not any(f.level == FAIL for f in out):
+        out.append(Finding("path", INFO, "system_hint", params={"ip": s.net.used_ip or s.expected_ip}))
     return out
 
 
@@ -237,4 +289,8 @@ def root_cause(findings: list[Finding]) -> Finding | None:
     fails = [f for f in findings if f.level == FAIL]
     if not fails:
         return None
+    # "Works at the box, fails from the switch" explains every other switch-side failure.
+    for f in fails:
+        if f.key == "path_switch_fail":
+            return f
     return sorted(fails, key=lambda f: STAGES.index(f.stage))[0]

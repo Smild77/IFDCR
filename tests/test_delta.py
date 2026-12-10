@@ -87,7 +87,7 @@ def test_next_suggestion_walks_bauds_then_formats():
         s = delta.next_suggestion(9600, "7E1", "ASCII", tried)
         order.append(s)
         tried.add(s)
-    assert order[0] == (19200, "7E1")
+    assert order[0] == (115200, "7E1")  # most common after 9600
     assert all(f == "7E1" for _, f in order[:6])
     assert order[6][1] != "7E1"
     assert (9600, "7E1") not in order
@@ -107,3 +107,20 @@ def test_no_conflict_when_ifd_answers_on_another_unit(make_ifd):
     info, _ = delta.read_ifd(c, [255])
     assert info.station == 1 and info.unit == 255
     assert delta.probe_plc_via_ifd(c, info, 1, 0x1000).kind == delta.PLC_OK
+
+
+def test_speed_test_measures_and_recommends(make_ifd):
+    # 9600 7E1 ASCII: ~248 ms per 50 registers on the wire
+    srv, c = make_ifd(station=1, plc=FakePlc(unit=2), serial_delay=True)
+    info, _ = delta.read_ifd(c, [1])
+    fast = delta.speed_test(c, 2, 0x1000, 3, total_regs=100, sys_timeout_s=3.0, ifd=info, reps=1)
+    assert fast.chunk == 50 and fast.requests == 2 and 400 < fast.total_ms < 900
+    assert fast.ratio < 0.5
+    slow = delta.speed_test(c, 2, 0x1000, 3, total_regs=600, sys_timeout_s=2.0, ifd=info, reps=1)
+    assert slow.ratio > 1.0 and slow.recommend == 38400 and slow.baud == 9600
+
+
+def test_speed_test_none_when_unreadable(make_ifd):
+    srv, c = make_ifd(station=1, plc=FakePlc(unit=2, wired=False))
+    info, _ = delta.read_ifd(c, [1])
+    assert delta.speed_test(c, 2, 0x1000, 3, 100, 3.0, info, reps=1) is None

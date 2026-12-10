@@ -12,10 +12,13 @@ from .paths import data_dir
 from .session import Session
 
 FILE_NAME = "IFDCR_results.xlsx"
-HEADERS = ["Date/Time", "Machine", "Device type", "Expected IP", "Found IP", "MAC",
+HEADERS = ["Date/Time", "Machine", "Device type", "Laptop at", "Expected IP", "Found IP", "MAC",
            "IFD model", "Firmware", "IFD station", "RS-485 baud", "Data format", "Mode",
-           "PLC ID", "PLC result", "Overall", "Main problem", "Who fixes", "All findings",
-           "Note"]
+           "PLC ID", "PLC result", "Speed", "Compared with", "Overall", "Main problem",
+           "Who fixes", "All findings", "Note"]
+WIDTHS = {"Date/Time": 17, "Machine": 14, "Device type": 12, "Laptop at": 10, "Expected IP": 14,
+          "Found IP": 14, "MAC": 17, "Main problem": 40, "All findings": 70, "Note": 25,
+          "Speed": 22, "Compared with": 16}
 FILLS = {"pass": "C6EFCE", "info": "DDEBF7", "warn": "FFEB9C", "fail": "FFC7CE"}
 
 
@@ -32,45 +35,54 @@ def save(session: Session, findings: list[Finding], note: str = "") -> Path:
         wb = Workbook()
         ws = wb.active
         ws.title = "Checks"
-        ws.append(HEADERS)
-        for c in ws[1]:
+        ws.freeze_panes = "A2"
+    # Map columns by header name so files from older versions keep working:
+    # missing headers are appended at the end, existing columns are reused.
+    header = [c.value for c in ws[1]] if ws.max_row >= 1 and ws.cell(1, 1).value else []
+    for h in HEADERS:
+        if h not in header:
+            header.append(h)
+            col = len(header)
+            c = ws.cell(1, col, h)
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="1F4E78")
-        ws.freeze_panes = "A2"
-        widths = [17, 14, 12, 14, 14, 17, 10, 9, 10, 11, 11, 7, 7, 14, 9, 40, 12, 70, 25]
-        for i, w in enumerate(widths, start=1):
-            ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+            ws.column_dimensions[c.column_letter].width = WIDTHS.get(h, 11)
 
     ifd = session.ifd
     rc = root_cause(findings)
     lvl = overall(findings)
     all_text = "\n".join(f"[{f.level.upper()}] {t('stage.' + f.stage)}: "
                          f"{t('f.' + f.key + '.title', **f.params)}" for f in findings)
-    row = [
-        session.started.strftime("%Y-%m-%d %H:%M"),
-        session.machine,
-        t("kind." + session.kind),
-        session.expected_ip,
-        session.net.used_ip,
-        session.net.mac,
-        ifd.model if ifd else "",
-        ifd.firmware if ifd else "",
-        f"{ifd.station:02X}" if ifd else "",
-        ifd.rs485_baud if ifd else "",
-        ifd.data_format if ifd else "",
-        ifd.mode if ifd else "",
-        session.plc_unit,
-        session.plc.kind if session.plc else "",
-        lvl.upper(),
-        t("f." + rc.key + ".title", **rc.params) if rc else "",
-        t("owner." + rc.owner) if rc else "",
-        all_text,
-        note,
-    ]
-    ws.append(row)
-    r = ws.max_row
-    for c in ws[r]:
+    sp = session.speed
+    prev = session.previous
+    values = {
+        "Date/Time": session.started.strftime("%Y-%m-%d %H:%M"),
+        "Machine": session.machine,
+        "Device type": t("kind." + session.kind),
+        "Laptop at": t("tap." + session.tap),
+        "Expected IP": session.expected_ip,
+        "Found IP": session.net.used_ip,
+        "MAC": session.net.mac,
+        "IFD model": ifd.model if ifd else "",
+        "Firmware": ifd.firmware if ifd else "",
+        "IFD station": f"{ifd.station:02X}" if ifd else "",
+        "RS-485 baud": ifd.rs485_baud if ifd else "",
+        "Data format": ifd.data_format if ifd else "",
+        "Mode": ifd.mode if ifd else "",
+        "PLC ID": session.plc_unit,
+        "PLC result": session.plc.kind if session.plc else "",
+        "Speed": f"{sp.total_ms:.0f} ms / {sp.total_regs} regs (timeout {sp.timeout_ms:.0f})" if sp else "",
+        "Compared with": f"{t('tap.' + prev['tap'])} {prev['time']}" if prev else "",
+        "Overall": lvl.upper(),
+        "Main problem": t("f." + rc.key + ".title", **rc.params) if rc else "",
+        "Who fixes": t("owner." + rc.owner) if rc else "",
+        "All findings": all_text,
+        "Note": note,
+    }
+    r = ws.max_row + 1
+    for h, v in values.items():
+        c = ws.cell(r, header.index(h) + 1, v)
         c.alignment = Alignment(vertical="top", wrap_text=True)
-    ws.cell(r, HEADERS.index("Overall") + 1).fill = PatternFill("solid", fgColor=FILLS.get(lvl, "FFFFFF"))
+    ws.cell(r, header.index("Overall") + 1).fill = PatternFill("solid", fgColor=FILLS.get(lvl, "FFFFFF"))
     wb.save(path)
     return path

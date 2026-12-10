@@ -26,6 +26,13 @@ PLC ──RS-485── IFD9506/9507 ──LAN── laptop        (or: PLC with 
 | 4. Device check | Reads the IFD's own settings (model, firmware, station, baud, format, ASCII/RTU, error code), then asks the PLC for one register **through** the IFD. If the PLC does not answer, it tells you which knob position to try next |
 | 5. Summary | Main problem + who fixes it. **Save to Excel** (`IFDCR_results.xlsx`, one row per check) or **Don't save**. Copy as text for LINE/e-mail |
 
+Also in v0.2:
+
+- **Speed test** — settings can match and the system still gets nothing, because at a low baud rate one poll of many registers takes longer than the system timeout. After the PLC answers, IFDCR reads blocks of registers, estimates the time for the number of registers the system reads (default 100) and compares it with the system timeout (default 3 s). If too slow it says which baud rate is enough (e.g. *9600 → 38400, BAUDRATE knob A*).
+- **Check from the switch side** — first check directly at the box; then *Check again from the switch side*. "Works at the box, fails from the switch" → network problem for IT (port, VLAN, firewall, IP conflict). From the switch only the system's IP is tested: no temporary IP, no subnet search, no factory-IP guessing.
+- **IP Filter hint** — the IFD can reject IPs outside its IP Filter list; when ping works but Modbus TCP does not, or when everything passes but the system still has no data, IFDCR points at it.
+- 115200 is now the second baud rate suggested (after 9600).
+
 Optional **USB-485 scanner** (Tools menu): connect the PLC's RS-485 wires to a USB-RS485 adapter and it finds the PLC's baud / format / mode / ID automatically.
 
 PLCs with a built-in LAN port are supported too; the tool detects an IFD box by itself (model code `0x0200` = IFD9506, `0x0201` = IFD9507).
@@ -88,7 +95,8 @@ Sources: Delta IFD9506 / IFD9507 instruction sheets and application manuals.
 1. ถอดสาย LAN ที่เสียบกล่อง IFD อยู่ แล้วเสียบสายจากโน้ตบุ๊กแทน (สาย RS-485 ไม่ต้องแตะ)
 2. เปิดโปรแกรม กรอกชื่อเครื่อง, IP ที่ควรเป็น (ไม่รู้เว้นว่างได้) และ PLC ID
 3. ดูหน้ากล่อง: เลือกสถานะไฟ, รหัสบนจอ และค่าปุ่มหมุน โปรแกรมแปลความหมายให้ทันที
-4. กดเช็ค network → กดเช็คอุปกรณ์ ถ้า PLC ไม่ตอบ โปรแกรมจะบอกว่าให้หมุนปุ่มไปค่าไหนต่อ
+4. กดเช็ค network → กดเช็คอุปกรณ์ ถ้า PLC ไม่ตอบ โปรแกรมจะบอกว่าให้หมุนปุ่มไปค่าไหนต่อ ถ้า PLC ตอบแล้ว จะทดสอบความเร็วต่อให้เอง (ค่าตรงกันแต่ช้าเกิน timeout ของระบบก็จะบอก)
+   - ถ้าเสียบตรงผ่าน แต่ระบบยังไม่มีข้อมูล ให้กด **เช็คซ้ำจากฝั่ง switch** แล้วเสียบโน้ตบุ๊กที่ switch โปรแกรมจะเทียบผลให้ว่าเป็นปัญหา network (IT) หรือไม่
 5. ดูสรุปผล แล้วเลือก **บันทึกลง Excel** หรือ **ไม่บันทึก** และกดคัดลอกเป็นข้อความไปส่งใน LINE ได้
 6. เสร็จแล้วเสียบสาย LAN เดิมคืน (ถ้าตั้ง IP ชั่วคราวให้โน้ตบุ๊กไว้ โปรแกรมจะถามให้คืนค่าก่อนปิด)
 

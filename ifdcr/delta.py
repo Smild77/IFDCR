@@ -221,7 +221,8 @@ def probe_plc_direct(client: TcpClient, units: list[int], address: int,
 
 
 # ------------------------------------------------- what to try next (knobs)
-COMMON_BAUDS = [9600, 19200, 38400, 115200, 57600, 4800, 2400]
+# 115200 is common on Delta PLCs in the field, so it comes right after 9600.
+COMMON_BAUDS = [9600, 115200, 19200, 38400, 57600, 4800, 2400]
 FORMATS_BY_MODE = {
     # Delta PLCs talk Modbus ASCII 7E1 by default; RTU usually 8N1 / 8E1.
     "ASCII": ["7E1", "7O1", "7N2", "8N1", "8E1"],
@@ -246,4 +247,82 @@ def next_suggestion(current_baud: int | None, current_fmt: str | None, mode: str
         for baud in COMMON_BAUDS:
             if (baud, fmt) not in seen:
                 return baud, fmt
+    return None
+
+
+# ----------------------------------------------------------------- speed test
+# A matching baud rate is not enough: if the system reads many registers per
+# poll at a slow baud rate, each poll can take longer than the system timeout
+# and the system sees "no data" even though every setting is correct.
+SPEED_BAUDS = [9600, 19200, 38400, 57600, 115200]
+
+
+def serial_time_ms(baud: int, fmt: str, mode: str, regs: int) -> float:
+    """Theoretical RS-485 time for one FC03 request + reply of `regs` registers."""
+    bits_per_char = 1 + int(fmt[0]) + (0 if fmt[1] == "N" else 1) + int(fmt[2])
+    if mode == "ASCII":
+        chars = 17 + (11 + 4 * regs)          # ':' + hex pairs + LRC + CRLF
+    else:
+        chars = 8 + (5 + 2 * regs) + 7        # frames + two 3.5-char silences
+    return chars * bits_per_char / baud * 1000 + 10   # + ~10 ms PLC turnaround
+
+
+def recommend_baud(total_regs: int, chunk: int, fmt: str, mode: str,
+                   timeout_ms: float) -> int | None:
+    """Lowest standard baud that reads everything in at most half the timeout."""
+    requests = -(-total_regs // chunk)
+    for b in SPEED_BAUDS:
+        if requests * serial_time_ms(b, fmt, mode, chunk) <= timeout_ms * 0.5:
+            return b
+    return None
+
+
+@dataclass
+class SpeedResult:
+    total_regs: int
+    chunk: int                    # registers per request we managed to read
+    chunk_ms: float               # measured time per request (median)
+    requests: int
+    total_ms: float               # estimated time for one full poll
+    timeout_ms: float
+    baud: int | None = None
+    recommend: int | None = None  # baud that would be fast enough (IFD only)
+    samples: list = field(default_factory=list)
+
+    @property
+    def ratio(self) -> float:
+        return self.total_ms / self.timeout_ms if self.timeout_ms else 0.0
+
+
+def speed_test(client: TcpClient, unit: int, address: int, fc: int, total_regs: int,
+               sys_timeout_s: float, ifd: IfdInfo | None = None,
+               chunk_max: int = 50, reps: int = 3, trace: list | None = None) -> SpeedResult | None:
+    import time
+    trace = trace if trace is not None else []
+    total_regs = max(1, int(total_regs))
+    sizes = [s for s in dict.fromkeys((min(total_regs, chunk_max), 10, 1)) if s <= total_regs]
+    read_timeout = max(3.0, sys_timeout_s * 2)
+    for size in sizes:
+        if address + size > 0x10000:
+            continue
+        times = []
+        for _ in range(reps):
+            t0 = time.perf_counter()
+            r = client.read(unit, address, size, fc=fc, timeout=read_timeout)
+            dt = (time.perf_counter() - t0) * 1000
+            trace.append(f"speed: read {size} regs -> {r.describe()[:40]} in {dt:.0f} ms")
+            if r.status != modbus.OK:
+                break
+            times.append(dt)
+        if times:
+            times.sort()
+            per = times[len(times) // 2]
+            requests = -(-total_regs // size)
+            res = SpeedResult(total_regs, size, per, requests, per * requests,
+                              sys_timeout_s * 1000, samples=times)
+            if ifd and ifd.rs485_baud and ifd.data_format:
+                res.baud = ifd.rs485_baud
+                res.recommend = recommend_baud(total_regs, size, ifd.data_format, ifd.mode,
+                                               res.timeout_ms)
+            return res
     return None

@@ -38,6 +38,7 @@ class FakeIfdConfig:
     self_units: set = field(default_factory=lambda: {0x01})   # unit ids answering for the IFD itself
     plc: FakePlc | None = field(default_factory=FakePlc)
     silent: bool = False                                     # accept TCP but never answer
+    serial_delay: bool = False                               # simulate real RS-485 transfer time
 
 
 class _Server:
@@ -131,6 +132,9 @@ class FakeIfd(_Server):
             self.br9 = 0x04          # bytes came back, CRC/LRC wrong
             return self.exc(fc, 0x0B)
         self.br9 = 0
+        if c.serial_delay:
+            import time
+            time.sleep(delta.serial_time_ms(c.baud, c.fmt, c.mode, count) / 1000)
         return self.data(fc, [plc.value] * count)
 
 

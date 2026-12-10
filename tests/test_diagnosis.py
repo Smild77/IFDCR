@@ -31,7 +31,8 @@ def test_all_good():
     s.ifd_read_tried, s.ifd = True, ifd()
     s.plc = delta.PlcProbe(delta.PLC_OK, 2, 0x1000, modbus.ReadResult(modbus.OK, [5]))
     fs = diagnosis.diagnose(s)
-    assert diagnosis.root_cause(fs) is None and diagnosis.overall(fs) == "pass"
+    assert diagnosis.root_cause(fs) is None and diagnosis.overall(fs) in ("pass", "info")
+    assert "system_hint" in keys(fs)
 
 
 def test_power_off_is_root_cause_before_network():
@@ -125,3 +126,54 @@ def test_wrong_laptop_subnet_is_root_cause_when_nothing_answers():
     s.net.ran, s.net.adapter_up, s.net.laptop_in_subnet = True, True, False
     s.net.ping_expected, s.net.ping_factory = False, False
     assert diagnosis.root_cause(diagnosis.diagnose(s)).key == "laptop_wrong_subnet"
+
+
+def _ok_probe():
+    return delta.PlcProbe(delta.PLC_OK, 2, 0x1000, modbus.ReadResult(modbus.OK, [1]))
+
+
+def test_speed_too_slow_is_root_cause_with_recommendation():
+    s = Session()
+    net_ok(s)
+    s.ifd_read_tried, s.ifd, s.plc = True, ifd(), _ok_probe()
+    s.speed = delta.SpeedResult(600, 50, 250, 12, 3000, 2000, baud=9600, recommend=57600)
+    rc = diagnosis.root_cause(diagnosis.diagnose(s))
+    assert rc.key == "speed_slow" and rc.params["rec_knob"] == "B" and rc.owner == "vendor"
+    s.speed = delta.SpeedResult(100, 50, 250, 2, 500, 3000, baud=9600, recommend=9600)
+    fs = diagnosis.diagnose(s)
+    assert "speed_ok" in keys(fs) and diagnosis.root_cause(fs) is None
+
+
+def test_switch_side_failure_after_direct_success_blames_network():
+    from ifdcr.session import TAP_SWITCH
+    direct = Session()
+    net_ok(direct)
+    direct.plc = _ok_probe()
+    sw = Session(tap=TAP_SWITCH, expected_ip="10.0.0.5", previous=direct.snapshot())
+    sw.net.ran, sw.net.adapter_up, sw.net.laptop_in_subnet = True, True, True
+    fs = diagnosis.diagnose(sw)
+    assert "no_ping_switch" in keys(fs)      # nothing answered from the switch...
+    sw.plc = delta.PlcProbe(delta.TCP_FAIL, 2, 0x1000)
+    rc = diagnosis.root_cause(diagnosis.diagnose(sw))
+    assert rc.key == "path_switch_fail" and rc.owner == "it"
+
+
+def test_switch_side_never_guesses_factory_ip():
+    from ifdcr.session import TAP_SWITCH
+    s = Session(tap=TAP_SWITCH, expected_ip="10.0.0.5")
+    s.net.ran, s.net.adapter_up, s.net.laptop_in_subnet = True, True, True
+    s.net.ping_factory = True   # even if something answered there
+    k = keys(diagnosis.diagnose(s))
+    assert "ip_factory_default" not in k and "no_ping_switch" in k
+
+
+def test_both_sides_ok():
+    from ifdcr.session import TAP_SWITCH
+    direct = Session()
+    net_ok(direct)
+    direct.plc = _ok_probe()
+    sw = Session(tap=TAP_SWITCH, previous=direct.snapshot())
+    net_ok(sw)
+    sw.plc = _ok_probe()
+    k = keys(diagnosis.diagnose(sw))
+    assert "path_both_ok" in k and "system_hint" in k

@@ -10,7 +10,7 @@ from . import modbus
 
 log = logging.getLogger(__name__)
 
-ALL_BAUDS = [9600, 19200, 38400, 115200, 57600, 4800, 2400, 1200, 600, 300]
+ALL_BAUDS = [9600, 115200, 19200, 38400, 57600, 4800, 2400, 1200, 600, 300]
 # (mode, format) combos, most common for Delta PLCs first
 COMBOS = [("ASCII", "7E1"), ("RTU", "8N1"), ("RTU", "8E1"), ("ASCII", "7O1"),
           ("RTU", "8N2"), ("ASCII", "7N2"), ("RTU", "8O1"), ("ASCII", "8N1"),

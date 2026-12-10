@@ -17,7 +17,7 @@ from . import __version__, delta, diagnosis, excel, modbus, net, usb485
 from .diagnosis import PASS, INFO, WARN, FAIL
 from .i18n import t, set_language, get_language, LANGUAGES
 from .paths import data_dir, logs_dir
-from .session import Session, KIND_IFD, KIND_PLC_LAN
+from .session import Session, KIND_IFD, KIND_PLC_LAN, TAP_DIRECT, TAP_SWITCH
 
 log = logging.getLogger("ifdcr.gui")
 
@@ -37,6 +37,13 @@ def parse_int(text: str) -> int | None:
     text = text.strip().lower()
     try:
         return int(text, 16) if text.startswith("0x") else int(text)
+    except ValueError:
+        return None
+
+
+def _parse_float(text: str) -> float | None:
+    try:
+        return float(text.strip().replace(",", "."))
     except ValueError:
         return None
 
@@ -64,7 +71,10 @@ class App(tk.Tk):
         self.busy = False
         self.saved = False
         self.suggestion: tuple[int, str] | None = None
-        self.geometry("1040x660")
+        # Use the screen height a laptop actually has (taskbar + title bar ≈ 90 px).
+        h = max(600, min(780, self.winfo_screenheight() - 90))
+        w = max(940, min(1100, self.winfo_screenwidth() - 40))
+        self.geometry(f"{w}x{h}+20+10")
         self.minsize(900, 580)
         try:
             ttk.Style(self).theme_use("vista" if sys.platform.startswith("win") else "clam")
@@ -224,6 +234,10 @@ class App(tk.Tk):
     # ---- 1. setup
     def _step_setup(self) -> None:
         s = self.session
+        if s.previous:
+            tk.Label(self.content, text="⇄  " + t("sum.compare_note", tap=t("tap." + s.previous["tap"]),
+                                                   time=s.previous["time"]),
+                     bg="#ddf4ff", fg=ACCENT, anchor="w", padx=10, pady=6).pack(fill="x", pady=(0, 8))
         self._heading("setup.title", "setup.sub")
         form = ttk.Frame(self.content)
         form.pack(fill="x")
@@ -239,31 +253,41 @@ class App(tk.Tk):
         ttk.Label(form, text=t("setup.machine")).grid(row=r, column=0, sticky="w", pady=5)
         ttk.Entry(form, textvariable=self.v_machine, width=30).grid(row=r, column=1, sticky="w")
         r += 1
-        ttk.Label(form, text=t("setup.kind")).grid(row=r, column=0, sticky="nw", pady=5)
-        kf = ttk.Frame(form)
-        kf.grid(row=r, column=1, sticky="w")
+        choices = ttk.Frame(form)
+        choices.grid(row=r, column=0, columnspan=2, sticky="we", pady=4)
+        kf = ttk.LabelFrame(choices, text=t("setup.kind"), padding=(8, 4))
+        kf.pack(side="left", fill="both", expand=True)
         ttk.Radiobutton(kf, text=t("kind.ifd_long"), value=KIND_IFD,
                         variable=self.v_kind).pack(anchor="w")
         ttk.Radiobutton(kf, text=t("kind.plc_lan_long"), value=KIND_PLC_LAN,
                         variable=self.v_kind).pack(anchor="w")
-        ttk.Label(kf, text=t("setup.kind_hint"), foreground="#57606a",
-                  font=self.f_small).pack(anchor="w")
+        ttk.Label(kf, text=t("setup.kind_hint"), foreground="#57606a", wraplength=360,
+                  justify="left", font=self.f_small).pack(anchor="w")
+        self.v_tap = tk.StringVar(value=s.tap)
+        tf = ttk.LabelFrame(choices, text=t("setup.tap"), padding=(8, 4))
+        tf.pack(side="left", fill="both", expand=True, padx=(10, 0))
+        ttk.Radiobutton(tf, text=t("tap.direct_long"), value=TAP_DIRECT,
+                        variable=self.v_tap).pack(anchor="w")
+        ttk.Radiobutton(tf, text=t("tap.switch_long"), value=TAP_SWITCH,
+                        variable=self.v_tap).pack(anchor="w")
+        ttk.Label(tf, text=t("setup.tap_hint"), foreground="#57606a", wraplength=360,
+                  justify="left", font=self.f_small).pack(anchor="w")
         r += 1
-        ttk.Label(form, text=t("setup.ip")).grid(row=r, column=0, sticky="w", pady=5)
+        ttk.Label(form, text=t("setup.ip")).grid(row=r, column=0, sticky="w", pady=3)
         ipf = ttk.Frame(form)
         ipf.grid(row=r, column=1, sticky="w")
         ttk.Entry(ipf, textvariable=self.v_ip, width=18).pack(side="left")
         ttk.Label(ipf, text=t("setup.ip_hint", ip=net.FACTORY_IP), foreground="#57606a",
                   font=self.f_small).pack(side="left", padx=8)
         r += 1
-        ttk.Label(form, text=t("setup.plc_id")).grid(row=r, column=0, sticky="w", pady=5)
+        ttk.Label(form, text=t("setup.plc_id")).grid(row=r, column=0, sticky="w", pady=3)
         pf = ttk.Frame(form)
         pf.grid(row=r, column=1, sticky="w")
         ttk.Spinbox(pf, from_=0, to=247, textvariable=self.v_plc, width=6).pack(side="left")
         ttk.Label(pf, text=t("setup.plc_id_hint"), foreground="#57606a",
                   font=self.f_small).pack(side="left", padx=8)
         r += 1
-        ttk.Label(form, text=t("setup.adapter")).grid(row=r, column=0, sticky="w", pady=5)
+        ttk.Label(form, text=t("setup.adapter")).grid(row=r, column=0, sticky="w", pady=3)
         af = ttk.Frame(form)
         af.grid(row=r, column=1, sticky="we")
         self.cb_adapter = ttk.Combobox(af, textvariable=self.v_adapter, state="readonly", width=44)
@@ -275,14 +299,26 @@ class App(tk.Tk):
         self.cb_adapter.bind("<<ComboboxSelected>>", lambda e: self._show_adapter_state())
         self._refresh_adapters()
 
-        adv = ttk.LabelFrame(self.content, text=t("setup.advanced"), padding=10)
-        adv.pack(fill="x", pady=(16, 0))
+        if not hasattr(self, "adv_open"):
+            self.adv_open = False
+        defaults = Session()
+        if (s.probe_address, s.probe_fc, s.modbus_port, s.sys_regs, s.sys_timeout) != (
+                defaults.probe_address, defaults.probe_fc, defaults.modbus_port,
+                defaults.sys_regs, defaults.sys_timeout):
+            self.adv_open = True   # never hide values someone changed
+        self.btn_adv = ttk.Button(self.content, command=self._toggle_advanced,
+                                  text=("▾ " if self.adv_open else "▸ ") + t("setup.advanced"))
+        self.btn_adv.pack(anchor="w", pady=(8, 0))
+        adv = ttk.Frame(self.content, padding=(10, 6), relief="groove")
+        self.adv_frame = adv
+        if self.adv_open:
+            adv.pack(fill="x", pady=(4, 0))
         self.v_addr = tk.StringVar(value=f"0x{s.probe_address:04X}")
         self.v_fc = tk.StringVar(value=str(s.probe_fc))
         self.v_port = tk.StringVar(value=str(s.modbus_port))
         ttk.Label(adv, text=t("setup.probe_addr")).grid(row=0, column=0, sticky="w")
         ttk.Entry(adv, textvariable=self.v_addr, width=10).grid(row=0, column=1, sticky="w", padx=6)
-        ttk.Label(adv, text=t("setup.probe_addr_hint"), foreground="#57606a", wraplength=520,
+        ttk.Label(adv, text=t("setup.probe_addr_hint"), foreground="#57606a", wraplength=470,
                   justify="left", font=self.f_small).grid(row=0, column=2, sticky="w")
         ttk.Label(adv, text=t("setup.fc")).grid(row=1, column=0, sticky="w", pady=4)
         fcf = ttk.Frame(adv)
@@ -291,6 +327,24 @@ class App(tk.Tk):
         ttk.Radiobutton(fcf, text="04 Input", value="4", variable=self.v_fc).pack(side="left", padx=8)
         ttk.Label(adv, text=t("setup.port")).grid(row=2, column=0, sticky="w")
         ttk.Entry(adv, textvariable=self.v_port, width=10).grid(row=2, column=1, sticky="w", padx=6)
+        self.v_sys_regs = tk.StringVar(value=str(s.sys_regs))
+        self.v_sys_to = tk.StringVar(value=f"{s.sys_timeout:g}")
+        ttk.Label(adv, text=t("setup.sys_regs")).grid(row=3, column=0, sticky="w", pady=(4, 0))
+        sf = ttk.Frame(adv)
+        sf.grid(row=3, column=1, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Entry(sf, textvariable=self.v_sys_regs, width=7).pack(side="left", padx=6)
+        ttk.Label(sf, text=t("setup.sys_timeout")).pack(side="left", padx=(12, 4))
+        ttk.Entry(sf, textvariable=self.v_sys_to, width=5).pack(side="left")
+        ttk.Label(sf, text=t("setup.sys_hint"), foreground="#57606a", wraplength=330,
+                  justify="left", font=self.f_small).pack(side="left", padx=8)
+
+    def _toggle_advanced(self) -> None:
+        self.adv_open = not self.adv_open
+        if self.adv_open:
+            self.adv_frame.pack(fill="x", pady=(4, 0))
+        else:
+            self.adv_frame.pack_forget()
+        self.btn_adv.configure(text=("▾ " if self.adv_open else "▸ ") + t("setup.advanced"))
 
     def _refresh_adapters(self) -> None:
         try:
@@ -340,9 +394,22 @@ class App(tk.Tk):
             if not self.v_adapter.get():
                 messagebox.showwarning("IFDCR", t("err.no_adapter"))
                 return False
+            if self.v_tap.get() == TAP_SWITCH and not ip:
+                messagebox.showwarning("IFDCR", t("err.switch_needs_ip"))
+                return False
+            regs, to = parse_int(self.v_sys_regs.get()), _parse_float(self.v_sys_to.get())
+            if regs is None or not 1 <= regs <= 10000 or to is None or not 0.1 <= to <= 60:
+                messagebox.showwarning("IFDCR", t("err.bad_sys"))
+                return False
         if (ip != s.expected_ip or self.v_kind.get() != s.kind
-                or self.v_adapter.get() != s.adapter):
+                or self.v_adapter.get() != s.adapter or self.v_tap.get() != s.tap):
             s.reset_results()
+        s.tap = self.v_tap.get()
+        regs, to = parse_int(self.v_sys_regs.get()), _parse_float(self.v_sys_to.get())
+        if regs and 1 <= regs <= 10000:
+            s.sys_regs = regs
+        if to and 0.1 <= to <= 60:
+            s.sys_timeout = to
         s.machine = self.v_machine.get().strip()
         s.kind = self.v_kind.get()
         s.expected_ip = ip
@@ -453,7 +520,10 @@ class App(tk.Tk):
         self.btn_restore.pack(side="left", padx=6)
         self.progress = ttk.Progressbar(bar, mode="indeterminate", length=140)
         self.progress.pack(side="right")
-        self._stage_view(("laptop", "network"))
+        if self.session.tap == TAP_SWITCH:
+            ttk.Label(self.content, text="ⓘ " + t("net.switch_note"), foreground=ACCENT,
+                      wraplength=780, justify="left").pack(anchor="w", pady=(8, 0))
+        self._stage_view(("laptop", "network", "path"))
         self._update_net_buttons()
 
     def _stage_view(self, stages: tuple[str, ...]) -> None:
@@ -464,7 +534,7 @@ class App(tk.Tk):
         pane.add(f1, weight=3)
         pane.add(f2, weight=1)
         self.result_text = self._findings_text(f1, height=12)
-        self.log_text = ScrolledText(f2, height=5, font=self.f_mono, state="disabled", wrap="word")
+        self.log_text = ScrolledText(f2, height=5, font=(self.family, 9), state="disabled", wrap="word")
         self.log_text.pack(fill="both", expand=True)
         self.current_stages = stages
         self._refresh_results()
@@ -476,10 +546,11 @@ class App(tk.Tk):
     def _update_net_buttons(self) -> None:
         n = self.session.net
         win = sys.platform.startswith("win")
-        self.btn_tempip.state(["!disabled"] if win and n.ran and n.laptop_in_subnet is False
+        direct = self.session.tap == TAP_DIRECT   # never touch the production network
+        self.btn_tempip.state(["!disabled"] if direct and win and n.ran and n.laptop_in_subnet is False
                               else ["disabled"])
         self.btn_restore.state(["!disabled"] if net.pending_restore() else ["disabled"])
-        self.btn_sweep.state(["!disabled"] if n.ran and n.adapter_up and not n.used_ip
+        self.btn_sweep.state(["!disabled"] if direct and n.ran and n.adapter_up and not n.used_ip
                              else ["disabled"])
 
     def _net_job(self, logf):
@@ -504,7 +575,7 @@ class App(tk.Tk):
             logf(t("log.ping", ip=s.expected_ip, ok=t("common.yes" if n.ping_expected else "common.no")))
             if n.ping_expected:
                 n.used_ip = s.expected_ip
-        if not n.used_ip and s.expected_ip != net.FACTORY_IP:
+        if not n.used_ip and s.expected_ip != net.FACTORY_IP and s.tap == TAP_DIRECT:
             n.ping_factory = net.ping(net.FACTORY_IP)
             logf(t("log.ping", ip=net.FACTORY_IP, ok=t("common.yes" if n.ping_factory else "common.no")))
             if n.ping_factory:
@@ -597,7 +668,7 @@ class App(tk.Tk):
         self.progress = ttk.Progressbar(bar, mode="indeterminate", length=140)
         self.progress.pack(side="right")
         self.helper = ttk.LabelFrame(self.content, text=t("helper.title"), padding=10)
-        self._stage_view(("ifd", "plc"))
+        self._stage_view(("ifd", "plc", "speed", "path"))
         self._update_helper()
 
     def _device_job(self, logf):
@@ -641,6 +712,15 @@ class App(tk.Tk):
             s.plc = probe
             if info and probe.kind != delta.PLC_OK and info.rs485_baud and info.data_format:
                 s.tried_settings.add((info.rs485_baud, info.data_format))
+            s.speed, s.speed_tried = None, False
+            if probe.kind == delta.PLC_OK:
+                logf(t("log.speed", regs=s.sys_regs, timeout=s.sys_timeout))
+                s.speed_tried = True
+                trace = []
+                s.speed = delta.speed_test(client, probe.unit, s.probe_address, s.probe_fc,
+                                           s.sys_regs, s.sys_timeout, info, trace=trace)
+                for line in trace:
+                    logf(line)
         finally:
             client.close()
 
@@ -723,26 +803,27 @@ class App(tk.Tk):
         info = ttk.Frame(self.content)
         info.pack(fill="x", pady=8)
         ttk.Label(info, text=f"{t('setup.machine')} {s.machine or '-'}   •   "
-                             f"{t('kind.' + s.kind)}   •   IP {s.net.used_ip or '-'}   •   "
+                             f"{t('kind.' + s.kind)} ({t('tap.' + s.tap)})   •   IP {s.net.used_ip or '-'}   •   "
                              f"{s.started:%Y-%m-%d %H:%M}").pack(anchor="w")
-        box = ttk.Frame(self.content)
-        box.pack(fill="both", expand=True)
-        txt = self._findings_text(box, height=12, show_stage=True)
-        self._render_findings(txt, fs, empty_key="common.not_run", show_stage=True)
-        self.summary_findings = fs
-
+        bf = ttk.Frame(self.content)
+        bf.pack(fill="x", side="bottom", pady=(8, 0))
         nf = ttk.Frame(self.content)
-        nf.pack(fill="x", pady=(8, 0))
+        nf.pack(fill="x", side="bottom", pady=(8, 0))
         ttk.Label(nf, text=t("sum.note")).pack(side="left")
         self.v_note = tk.StringVar()
         ttk.Entry(nf, textvariable=self.v_note).pack(side="left", fill="x", expand=True, padx=6)
-
-        bf = ttk.Frame(self.content)
-        bf.pack(fill="x", pady=(8, 0))
         ttk.Button(bf, text="💾 " + t("sum.save"), command=self._save_excel).pack(side="left")
         ttk.Button(bf, text=t("sum.dont_save"), command=self._dont_save).pack(side="left", padx=6)
-        ttk.Button(bf, text=t("sum.copy"), command=lambda: self._copy_summary(fs)).pack(side="left")
+        ttk.Button(bf, text=t("sum.copy"), command=lambda: self._copy_summary(fs)).pack(side="left", padx=(0, 6))
+        if s.plc is not None:
+            key = "sum.compare_to_switch" if s.tap == TAP_DIRECT else "sum.compare_to_direct"
+            ttk.Button(bf, text="⇄ " + t(key), command=self._compare_other_side).pack(side="left")
         ttk.Button(bf, text=t("sum.new"), command=self._new_check).pack(side="right")
+        box = ttk.Frame(self.content)
+        box.pack(fill="both", expand=True)
+        txt = self._findings_text(box, height=6, show_stage=True)
+        self._render_findings(txt, fs, empty_key="common.not_run", show_stage=True)
+        self.summary_findings = fs
 
     def _save_excel(self) -> None:
         try:
@@ -767,7 +848,20 @@ class App(tk.Tk):
         old = self.session
         self.session = Session(adapter=old.adapter, kind=old.kind, plc_unit=old.plc_unit,
                                probe_address=old.probe_address, probe_fc=old.probe_fc,
-                               modbus_port=old.modbus_port)
+                               modbus_port=old.modbus_port, sys_regs=old.sys_regs,
+                               sys_timeout=old.sys_timeout)
+        self.show_step(0)
+
+    def _compare_other_side(self) -> None:
+        """Same machine, laptop moved to the other side (box <-> switch); keep this result to compare."""
+        old = self.session
+        snap = old.snapshot()
+        self.session = Session(machine=old.machine, kind=old.kind, expected_ip=old.expected_ip or old.net.used_ip,
+                               plc_unit=old.plc_unit, probe_address=old.probe_address,
+                               probe_fc=old.probe_fc, modbus_port=old.modbus_port,
+                               tap=TAP_SWITCH if old.tap == TAP_DIRECT else TAP_DIRECT,
+                               sys_regs=old.sys_regs, sys_timeout=old.sys_timeout,
+                               adapter=old.adapter, panel=old.panel, previous=snap)
         self.show_step(0)
 
     def _copy_summary(self, fs) -> None:

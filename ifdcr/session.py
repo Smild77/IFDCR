@@ -4,10 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .delta import IfdInfo, PlcProbe
+from .delta import IfdInfo, PlcProbe, SpeedResult
 
 KIND_IFD = "ifd"          # PLC -> RS-485 -> IFD9506/9507 -> LAN
 KIND_PLC_LAN = "plc_lan"  # PLC with built-in Ethernet
+
+TAP_DIRECT = "direct"     # laptop plugged straight into the IFD / PLC
+TAP_SWITCH = "switch"     # laptop plugged into the network switch (system side)
 
 
 @dataclass
@@ -47,12 +50,18 @@ class Session:
     probe_address: int = 0x1000      # D0 on Delta DVP PLCs
     probe_fc: int = 3
     modbus_port: int = 502
+    tap: str = TAP_DIRECT
+    sys_regs: int = 100              # registers the system reads per poll
+    sys_timeout: float = 3.0         # system timeout in seconds
     adapter: str = ""
     panel: Panel = field(default_factory=Panel)
     net: NetResult = field(default_factory=NetResult)
     ifd: IfdInfo | None = None
     ifd_read_tried: bool = False
     plc: PlcProbe | None = None
+    speed: SpeedResult | None = None
+    speed_tried: bool = False
+    previous: dict | None = None     # snapshot of the check from the other side (direct/switch)
     tried_settings: set = field(default_factory=set)   # (baud, fmt) tried with the knobs
     usb485_hit: object | None = None
     trace: list[str] = field(default_factory=list)
@@ -62,3 +71,13 @@ class Session:
         self.ifd = None
         self.ifd_read_tried = False
         self.plc = None
+        self.speed = None
+        self.speed_tried = False
+
+    def snapshot(self) -> dict:
+        """What the comparison between direct and switch-side checks needs."""
+        from .delta import PLC_OK
+        return {"tap": self.tap, "time": self.started.strftime("%H:%M"),
+                "ping_ok": bool(self.net.used_ip),
+                "plc_ok": bool(self.plc and self.plc.kind == PLC_OK),
+                "ip": self.net.used_ip}
