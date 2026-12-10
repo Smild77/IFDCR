@@ -234,9 +234,15 @@ class TcpClient:
         pdu = read_pdu(fc, address, count)
         self._tid = (self._tid + 1) & 0xFFFF
         frame = struct.pack(">HHHB", self._tid, 0, len(pdu) + 1, unit) + pdu
-        try:
-            if self.sock is None:
+        if self.sock is None:
+            # A failed/timed-out *connect* is a connection problem, not a silent device
+            # (Windows reports a refused port as a connect timeout).
+            try:
                 self.connect()
+            except OSError as e:
+                self.close()
+                return ReadResult(CONN_ERROR, sent=frame, detail=f"connect: {e}")
+        try:
             self.sock.settimeout(timeout or self.timeout)
             self.sock.sendall(frame)
             while True:
