@@ -93,7 +93,7 @@
   "helper.now": "ตอนนี้ IFD ตั้งไว้ {baud} bps, {fmt}, {mode} (station ของ IFD = {station}) ถาม PLC ID {unit} แต่ PLC ตอบไม่ถูกต้อง",
   "helper.try": "ลอง: หมุน BAUDRATE เป็น {baud_knob} ({baud} bps) และ DATA FORMAT เป็น {fmt_knob} ({fmt}) แล้วกด 'เช็คอีกครั้ง' ได้เลย กล่องรับค่าปุ่มใหม่ทันที ไม่ต้องปิด-เปิดไฟ",
   "helper.exhausted": "ลองค่าที่ใช้บ่อยครบแล้ว PLC อาจใช้ station ID อื่น ใช้โหมดตรงข้าม (ASCII/RTU ตั้งใน DCISoft) หรือสาย RS-485 มีปัญหา ตัวไล่หาค่าผ่าน USB-485 (เมนูเครื่องมือ) หาค่าของ PLC ได้โดยตรง",
-  "helper.note": "ลองไปแล้ว {n} ค่า",
+  "helper.note": "ลองไปแล้ว {n} จาก {limit} ค่า ครบแล้วโปรแกรมจะหยุดเดา แล้วให้เช็คสายแทน",
   "helper.check_again": "เช็คอีกครั้ง",
   "helper.skip": "ขอค่าอื่น",
   "sum.problem": "เจอปัญหา: {title}",
@@ -338,5 +338,15 @@
   "f.target_is_laptop.title": "{ip} เป็น IP ของโน้ตบุ๊กเอง ไม่ใช่ของอุปกรณ์",
   "f.target_is_laptop.fix": "ใส่ IP ของ IFD / PLC ในหน้าตั้งค่า (ไม่รู้ให้เว้นว่าง จะลอง IP โรงงาน 192.168.1.5 ให้) ping IP ตัวเองตอบเสมอ เลยพิสูจน์อะไรไม่ได้",
   "f.target_is_laptop.where": "หน้าตั้งค่า → ช่อง IP",
-  "log.target_is_self": "{ip} เป็น IP ของโน้ตบุ๊กเอง — ข้ามการ ping"
+  "log.target_is_self": "{ip} เป็น IP ของโน้ตบุ๊กเอง — ข้ามการ ping",
+  "helper.worked_before": "ค่านี้เคยใช้ได้แล้วในรอบนี้ แปลว่าไม่ใช่ปัญหาค่า มีอะไรเปลี่ยนที่ตัวอุปกรณ์ ให้เช็คสายและไฟตามนี้:",
+  "helper.guesses_done": "ลองไปแล้ว {n} ค่า PLC ยังไม่ตอบ หยุดหมุนปุ่มก่อน ให้เช็คสายและไฟตามนี้:",
+  "helper.wiring_list": "1) PLC มีไฟ (ไฟ POWER ติด)\n2) ขั้ว 3 (D+) ของ IFD ไปที่ D+ ของ PLC, ขั้ว 2 (D-) ไปที่ D-, ขั้ว 1 (SG) ไปที่ GND\n3) ขันสกรูแน่นทุกขั้ว สายไม่ขาด ไม่หลวม (ลองดึงเบาๆ ทีละเส้น)\n4) สายเสียบอยู่ที่ช่อง COM ของ PLC ที่ระบบใช้จริง\nถ้าสายปกติทั้งหมด ให้ดูค่า COM ของ PLC ใน ISPSoft หรือใช้ตัวไล่หาค่าผ่าน USB-485 (เมนูเครื่องมือ)",
+  "helper.more_guesses": "สายปกติแล้ว — ลองค่าอื่นอีก 3 ค่า",
+  "f.plc_lost_same_settings.title": "PLC ID {unit} เคยตอบที่ {baud} {fmt} {mode} แต่ตอนนี้ไม่ตอบ",
+  "f.plc_lost_same_settings.fix": "ค่าถูกแน่นอนแล้ว (เคยใช้ได้) ให้เช็คว่า PLC มีไฟ และสาย RS-485 แน่น ไม่ขาด",
+  "f.plc_lost_same_settings.where": "สาย RS-485: ขั้ว 3 (D+) / 2 (D-) / 1 (SG) ของ IFD และช่อง COM ของ PLC, ไฟเลี้ยง PLC",
+  "f.check_wiring_after_guesses.title": "ลองไปแล้ว {n} ค่า PLC ID {unit} ยังไม่ตอบ",
+  "f.check_wiring_after_guesses.fix": "หยุดเดาค่าก่อน เช็คไฟ PLC และสาย RS-485 ถ้าปกติ ให้ดูค่า COM ของ PLC ใน ISPSoft หรือใช้ USB-485 หาค่า",
+  "f.check_wiring_after_guesses.where": "สาย RS-485: ขั้ว 3 (D+) / 2 (D-) / 1 (SG) ของ IFD และช่อง COM ของ PLC, ไฟเลี้ยง PLC"
 }

@@ -207,6 +207,14 @@ def _plc(s: Session, out: list[Finding]) -> None:
         out.append(Finding("plc", PASS, "plc_ok", params={**params, "detail": detail}))
     elif k == delta.PLC_CRC:
         out.append(Finding("plc", FAIL, "plc_crc", "vendor", params))
+    elif k in (delta.PLC_NO_ANSWER, delta.PLC_CRC, delta.GATEWAY_SILENT) and s.ifd \
+            and s.setting_worked_before():
+        # Same baud / format / mode / ID answered earlier: the settings are fine,
+        # something physical changed (bench: D+ pulled -> 0x0B on known-good settings).
+        out.append(Finding("plc", FAIL, "plc_lost_same_settings", "site", params))
+    elif k in (delta.PLC_NO_ANSWER, delta.GATEWAY_SILENT) and s.ifd and s.guesses_exhausted():
+        out.append(Finding("plc", FAIL, "check_wiring_after_guesses", "site",
+                           {**params, "n": s.guesses_used()}))
     elif k == delta.PLC_NO_ANSWER:
         if s.ifd and delta.ascii_8bit(s.ifd.mode, s.ifd.data_format):
             out.append(Finding("plc", WARN, "ascii_8bit", "vendor", {"fmt": s.ifd.data_format}))

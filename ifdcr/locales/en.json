@@ -93,7 +93,7 @@
   "helper.now": "The IFD is now set to {baud} bps, {fmt}, {mode} (IFD station {station}), asking PLC ID {unit}, and the PLC does not answer correctly.",
   "helper.try": "Try: turn BAUDRATE to {baud_knob} ({baud} bps) and DATA FORMAT to {fmt_knob} ({fmt}), then press 'Check again'. The box picks up the new switch setting straight away, no power cycle needed.",
   "helper.exhausted": "All common settings were tried. The PLC may use another station ID, the other mode (ASCII/RTU, set in DCISoft), or the RS-485 wiring is broken. The USB-485 scanner (Tools menu) can find the PLC settings directly.",
-  "helper.note": "Settings tried so far: {n}.",
+  "helper.note": "Settings tried: {n} of {limit}. After that the tool stops guessing and asks you to check the wiring.",
   "helper.check_again": "Check again",
   "helper.skip": "Suggest another",
   "sum.problem": "Problem found: {title}",
@@ -338,5 +338,15 @@
   "f.target_is_laptop.title": "{ip} is this laptop's own IP, not the device",
   "f.target_is_laptop.fix": "Type the IFD / PLC IP in Setup (leave it empty to try the factory IP 192.168.1.5). A ping to your own IP always answers, so it proves nothing.",
   "f.target_is_laptop.where": "Setup page → IP field",
-  "log.target_is_self": "{ip} is this laptop's own IP — skipped ping"
+  "log.target_is_self": "{ip} is this laptop's own IP — skipped ping",
+  "helper.worked_before": "These exact settings worked earlier in this check, so the settings are not the problem. Something physical changed: check the wiring and power below.",
+  "helper.guesses_done": "{n} settings tried and the PLC still does not answer. Stop turning the switches and check the wiring and power first:",
+  "helper.wiring_list": "1) PLC is powered (POWER light on)\n2) IFD terminal 3 (D+) goes to the PLC's D+, terminal 2 (D-) to the PLC's D-, terminal 1 (SG) to the PLC's GND\n3) Every screw is tight and no wire is broken or loose (pull each one gently)\n4) The cable goes to the PLC COM port the system uses\nIf the wiring is fine, read the PLC COM settings in ISPSoft, or use the USB-485 scanner (Tools menu).",
+  "helper.more_guesses": "Wiring is OK — try 3 more settings",
+  "f.plc_lost_same_settings.title": "PLC ID {unit} answered earlier on {baud} {fmt} {mode}, now it does not",
+  "f.plc_lost_same_settings.fix": "The settings are proven correct. Check that the PLC has power and that the RS-485 wires are tight and not broken.",
+  "f.plc_lost_same_settings.where": "RS-485 wires: IFD terminals 3 (D+) / 2 (D-) / 1 (SG) and the PLC COM port; PLC power",
+  "f.check_wiring_after_guesses.title": "PLC ID {unit} still does not answer after {n} settings",
+  "f.check_wiring_after_guesses.fix": "Stop guessing settings. Check the PLC power and the RS-485 wires first; if they are fine, read the PLC COM settings in ISPSoft or use the USB-485 scanner.",
+  "f.check_wiring_after_guesses.where": "RS-485 wires: IFD terminals 3 (D+) / 2 (D-) / 1 (SG) and the PLC COM port; PLC power"
 }

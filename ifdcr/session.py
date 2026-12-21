@@ -64,6 +64,9 @@ class Session:
     speed_tried: bool = False
     previous: dict | None = None     # snapshot of the check from the other side (direct/switch)
     tried_settings: set = field(default_factory=set)   # (baud, fmt) tried with the knobs
+    good_settings: set = field(default_factory=set)    # (baud, fmt, mode, unit) the PLC answered on
+    failed_checks: int = 0           # device checks where the IFD answered but the PLC did not
+    guess_limit: int = 3             # knob suggestions before we say "check the wiring"
     usb485_hit: object | None = None
     trace: list[str] = field(default_factory=list)
 
@@ -82,3 +85,19 @@ class Session:
                 "ping_ok": bool(self.net.used_ip),
                 "plc_ok": bool(self.plc and self.plc.kind == PLC_OK),
                 "ip": self.net.used_ip}
+
+    def current_setting(self) -> tuple | None:
+        if not self.ifd:
+            return None
+        return (self.ifd.rs485_baud, self.ifd.data_format, self.ifd.mode, self.plc_unit)
+
+    def setting_worked_before(self) -> bool:
+        cur = self.current_setting()
+        return cur is not None and cur in self.good_settings
+
+    def guesses_used(self) -> int:
+        """Knob suggestions already tried: every failed check after the first one."""
+        return max(0, self.failed_checks - 1)
+
+    def guesses_exhausted(self) -> bool:
+        return self.guesses_used() >= self.guess_limit

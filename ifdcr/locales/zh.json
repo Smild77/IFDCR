@@ -93,7 +93,7 @@
   "helper.now": "IFD 当前设定为 {baud} bps、{fmt}、{mode}（IFD 站号 {station}），询问 PLC 站号 {unit}，PLC 没有正确应答。",
   "helper.try": "试试：将 BAUDRATE 旋到 {baud_knob}（{baud} bps），DATA FORMAT 旋到 {fmt_knob}（{fmt}），然后直接点“再检测一次”。模块会立即读取新的旋钮设定，无需断电。",
   "helper.exhausted": "常用设定已全部试过。PLC 可能使用其他站号、另一种模式（ASCII/RTU，在 DCISoft 中设定），或 RS-485 接线有问题。USB-485 扫描器（工具菜单）可以直接找到 PLC 的设定。",
-  "helper.note": "已尝试 {n} 种设定。",
+  "helper.note": "已尝试 {n} / {limit} 种设定。达到后工具会停止猜测，改为提示检查接线。",
   "helper.check_again": "再检测一次",
   "helper.skip": "换一个建议",
   "sum.problem": "发现问题：{title}",
@@ -338,5 +338,15 @@
   "f.target_is_laptop.title": "{ip} 是本笔记本自己的 IP，不是设备",
   "f.target_is_laptop.fix": "在设置页填入 IFD / PLC 的 IP（不知道就留空，将尝试出厂 IP 192.168.1.5）。ping 自己的 IP 总会有回应，无法证明任何事。",
   "f.target_is_laptop.where": "设置页 → IP 栏",
-  "log.target_is_self": "{ip} 是本笔记本自己的 IP — 跳过 ping"
+  "log.target_is_self": "{ip} 是本笔记本自己的 IP — 跳过 ping",
+  "helper.worked_before": "此设定在本次检测中曾经成功，说明不是设定问题，是硬件发生了变化。请按以下检查接线和电源：",
+  "helper.guesses_done": "已尝试 {n} 种设定，PLC 仍无应答。请先停止旋转开关，按以下检查接线和电源：",
+  "helper.wiring_list": "1) PLC 已上电（POWER 灯亮）\n2) IFD 端子 3（D+）接 PLC 的 D+，端子 2（D-）接 D-，端子 1（SG）接 GND\n3) 所有螺丝拧紧，导线无断裂、无松动（逐根轻拉）\n4) 线缆接在系统实际使用的 PLC COM 口\n若接线都正常，请在 ISPSoft 中查看 PLC 的 COM 设定，或使用 USB-485 扫描（工具菜单）。",
+  "helper.more_guesses": "接线正常 — 再试 3 种设定",
+  "f.plc_lost_same_settings.title": "PLC ID {unit} 之前在 {baud} {fmt} {mode} 下有应答，现在没有",
+  "f.plc_lost_same_settings.fix": "设定已证实正确。请检查 PLC 是否上电、RS-485 接线是否牢固无断裂。",
+  "f.plc_lost_same_settings.where": "RS-485 接线：IFD 端子 3（D+）/ 2（D-）/ 1（SG）及 PLC COM 口；PLC 电源",
+  "f.check_wiring_after_guesses.title": "已试 {n} 种设定，PLC ID {unit} 仍无应答",
+  "f.check_wiring_after_guesses.fix": "先停止猜设定。检查 PLC 电源和 RS-485 接线；若正常，请在 ISPSoft 中查看 PLC 的 COM 设定或使用 USB-485 扫描。",
+  "f.check_wiring_after_guesses.where": "RS-485 接线：IFD 端子 3（D+）/ 2（D-）/ 1（SG）及 PLC COM 口；PLC 电源"
 }

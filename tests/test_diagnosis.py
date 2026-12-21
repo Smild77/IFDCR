@@ -224,3 +224,29 @@ def test_target_is_laptop_own_ip():
     fs = diagnosis.diagnose(s)
     assert diagnosis.root_cause(fs).key == "target_is_laptop"
     assert "ping_ok" not in keys(fs)
+
+
+def test_known_good_settings_then_silent_points_to_wiring():
+    # Bench 21 Dec 2026: 9600 7E1 answered, then D+ was pulled -> 0x0B on the same settings.
+    s = Session()
+    net_ok(s)
+    s.ifd_read_tried, s.ifd = True, ifd(fmt="7E1")
+    s.good_settings.add(s.current_setting())
+    s.plc = delta.PlcProbe(delta.PLC_NO_ANSWER, 1, 0x1000, None)
+    s.failed_checks = 1
+    fs = diagnosis.diagnose(s)
+    assert diagnosis.root_cause(fs).key == "plc_lost_same_settings"
+    assert "plc_no_answer" not in keys(fs)
+
+
+def test_stop_guessing_after_three():
+    s = Session()
+    net_ok(s)
+    s.ifd_read_tried, s.ifd = True, ifd(fmt="7E1")
+    s.plc = delta.PlcProbe(delta.PLC_NO_ANSWER, 1, 0x1000, None)
+    s.failed_checks = 3            # first check + 2 guesses
+    assert diagnosis.root_cause(diagnosis.diagnose(s)).key == "plc_no_answer"
+    s.failed_checks = 4            # first check + 3 guesses
+    assert diagnosis.root_cause(diagnosis.diagnose(s)).key == "check_wiring_after_guesses"
+    s.guess_limit += 3             # "wiring is OK, try 3 more"
+    assert diagnosis.root_cause(diagnosis.diagnose(s)).key == "plc_no_answer"

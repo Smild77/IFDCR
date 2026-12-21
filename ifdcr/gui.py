@@ -728,6 +728,9 @@ class App(tk.Tk):
             s.plc = probe
             if info and probe.kind != delta.PLC_OK and info.rs485_baud and info.data_format:
                 s.tried_settings.add((info.rs485_baud, info.data_format))
+                s.failed_checks += 1
+            if info and probe.kind == delta.PLC_OK:
+                s.good_settings.add(s.current_setting())
             s.speed, s.speed_tried = None, False
             if probe.kind == delta.PLC_OK:
                 logf(t("log.speed", regs=s.sys_regs, timeout=s.sys_timeout))
@@ -757,32 +760,60 @@ class App(tk.Tk):
             return
         self.helper.pack(fill="x", pady=(10, 0), before=self.content.winfo_children()[-1])
         ifd = s.ifd
+        ttk.Label(self.helper, text=t("helper.now", baud=ifd.rs485_baud, fmt=ifd.data_format,
+                                      mode=ifd.mode, station=f"{ifd.station:02X}", unit=s.plc_unit),
+                  wraplength=760, justify="left").pack(anchor="w")
+        bf = ttk.Frame(self.helper)
+        stop_key = None
+        if s.setting_worked_before():
+            stop_key = "helper.worked_before"
+        elif s.guesses_exhausted():
+            stop_key = "helper.guesses_done"
+        if stop_key:
+            # Stop guessing: the settings are not the problem (or not likely to be).
+            self.suggestion = None
+            ttk.Label(self.helper, text=t(stop_key, n=s.guesses_used()), font=self.f_bold,
+                      foreground=COLORS[FAIL], wraplength=760, justify="left").pack(anchor="w", pady=(6, 2))
+            ttk.Label(self.helper, text=t("helper.wiring_list"), wraplength=760,
+                      justify="left").pack(anchor="w")
+            log.info("helper: stop guessing (%s), tried %d", stop_key, s.guesses_used())
+            bf.pack(anchor="w", pady=(6, 0))
+            ttk.Button(bf, text="▶ " + t("helper.check_again"), command=self._run_device).pack(side="left")
+            if stop_key == "helper.guesses_done":
+                ttk.Button(bf, text=t("helper.more_guesses"),
+                           command=self._more_guesses).pack(side="left", padx=6)
+            return
         sug = delta.next_suggestion(ifd.rs485_baud, ifd.data_format, ifd.mode, s.tried_settings)
         self.suggestion = sug
         if delta.ascii_8bit(ifd.mode, ifd.data_format):
             ttk.Label(self.helper, text=t("helper.ascii_8bit", fmt=ifd.data_format),
                       foreground=COLORS[WARN], font=self.f_bold, wraplength=760,
-                      justify="left").pack(anchor="w", pady=(0, 4))
-        ttk.Label(self.helper, text=t("helper.now", baud=ifd.rs485_baud, fmt=ifd.data_format,
-                                      mode=ifd.mode, station=f"{ifd.station:02X}", unit=s.plc_unit),
-                  wraplength=760, justify="left").pack(anchor="w")
+                      justify="left").pack(anchor="w", pady=(4, 0))
         if sug:
             baud, fmt = sug
+            log.info("helper: suggest %d %s (guess %d of %d)", baud, fmt,
+                     s.guesses_used() + 1, s.guess_limit)
             ttk.Label(self.helper, text=t("helper.try", baud=baud, fmt=fmt,
                                           baud_knob=delta.BAUD_TO_KNOB[baud],
                                           fmt_knob=delta.FORMAT_TO_KNOB[fmt]),
                       font=self.f_bold, foreground=ACCENT, wraplength=760,
                       justify="left").pack(anchor="w", pady=6)
         else:
+            log.info("helper: no more suggestions")
             ttk.Label(self.helper, text=t("helper.exhausted"), foreground=COLORS[WARN],
                       wraplength=760, justify="left").pack(anchor="w", pady=6)
-        ttk.Label(self.helper, text=t("helper.note", n=len(s.tried_settings)), foreground="#57606a",
-                  font=self.f_small, wraplength=760, justify="left").pack(anchor="w")
-        bf = ttk.Frame(self.helper)
+        ttk.Label(self.helper, text=t("helper.note", n=s.guesses_used(), limit=s.guess_limit),
+                  foreground="#57606a", font=self.f_small, wraplength=760,
+                  justify="left").pack(anchor="w")
         bf.pack(anchor="w", pady=(6, 0))
         ttk.Button(bf, text="▶ " + t("helper.check_again"), command=self._check_again).pack(side="left")
         if sug:
             ttk.Button(bf, text=t("helper.skip"), command=self._skip_suggestion).pack(side="left", padx=6)
+
+    def _more_guesses(self) -> None:
+        self.session.guess_limit += 3
+        log.info("helper: wiring checked OK, 3 more guesses")
+        self._update_helper()
 
     def _check_again(self) -> None:
         # The user was told to turn the knobs to the suggestion: keep the panel record in step.
@@ -803,6 +834,7 @@ class App(tk.Tk):
         fs = diagnosis.diagnose(s)
         lvl = diagnosis.overall(fs)
         rc = diagnosis.root_cause(fs)
+        log.info("summary: %s, root cause: %s", lvl, rc.key if rc else "-")
         self.saved = False
         if rc:
             title = t("sum.problem", title=t("f." + rc.key + ".title", **rc.params))
