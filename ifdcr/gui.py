@@ -578,9 +578,14 @@ class App(tk.Tk):
         if not n.adapter_up:
             return
         target = s.expected_ip or net.FACTORY_IP
-        n.laptop_in_subnet = a.in_subnet_of(target)
         n.ping_expected = n.ping_factory = None
         n.used_ip = ""
+        own = {ip for ad in net.list_adapters() for ip, _ in ad.ipv4}
+        n.target_is_self = target in own
+        if n.target_is_self:
+            logf(t("log.target_is_self", ip=target))
+            return
+        n.laptop_in_subnet = a.in_subnet_of(target)
         if s.expected_ip:
             n.ping_expected = net.ping(s.expected_ip) or net.ping(s.expected_ip)
             logf(t("log.ping", ip=s.expected_ip, ok=t("common.yes" if n.ping_expected else "common.no")))
@@ -754,6 +759,10 @@ class App(tk.Tk):
         ifd = s.ifd
         sug = delta.next_suggestion(ifd.rs485_baud, ifd.data_format, ifd.mode, s.tried_settings)
         self.suggestion = sug
+        if delta.ascii_8bit(ifd.mode, ifd.data_format):
+            ttk.Label(self.helper, text=t("helper.ascii_8bit", fmt=ifd.data_format),
+                      foreground=COLORS[WARN], font=self.f_bold, wraplength=760,
+                      justify="left").pack(anchor="w", pady=(0, 4))
         ttk.Label(self.helper, text=t("helper.now", baud=ifd.rs485_baud, fmt=ifd.data_format,
                                       mode=ifd.mode, station=f"{ifd.station:02X}", unit=s.plc_unit),
                   wraplength=760, justify="left").pack(anchor="w")

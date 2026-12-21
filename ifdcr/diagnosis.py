@@ -111,6 +111,9 @@ def _network(s: Session, out: list[Finding]) -> None:
     if not n.ran or n.adapter_up is False:
         return
     exp = s.expected_ip
+    if n.target_is_self:
+        out.append(Finding("network", FAIL, "target_is_laptop", "site", {"ip": exp}))
+        return
     if s.tap == TAP_SWITCH:
         # From the switch we only test the IP the system uses; no factory-IP guessing.
         if n.used_ip:
@@ -162,6 +165,10 @@ def _ifd(s: Session, out: list[Finding]) -> None:
     # BR9 keeps the last RS-485 error (04 / 0B / 01-03) even after it is fixed.
     # When the PLC was probed, the PLC finding (which uses BR9 read *after* the
     # probe) is the authority, so don't repeat or resurrect a stale slave code here.
+    # F0/F1 (factory reset / booting) stay in BR9 long after boot on real boxes
+    # (bench: F1 for the whole session), so they are never a live status.
+    if code in ("F0", "F1"):
+        code = None
     if code and not (s.plc is not None and code in SLAVE_CODES):
         f = _code_finding("ifd", code, None, "register")
         if f:
@@ -201,6 +208,8 @@ def _plc(s: Session, out: list[Finding]) -> None:
     elif k == delta.PLC_CRC:
         out.append(Finding("plc", FAIL, "plc_crc", "vendor", params))
     elif k == delta.PLC_NO_ANSWER:
+        if s.ifd and delta.ascii_8bit(s.ifd.mode, s.ifd.data_format):
+            out.append(Finding("plc", WARN, "ascii_8bit", "vendor", {"fmt": s.ifd.data_format}))
         out.append(Finding("plc", FAIL, "plc_no_answer", "vendor", params))
     elif k == delta.GATEWAY_PATH:
         out.append(Finding("plc", FAIL, "gateway_path", "vendor", params))
@@ -305,4 +314,11 @@ def root_cause(findings: list[Finding]) -> Finding | None:
     for f in fails:
         if f.key == "path_switch_fail":
             return f
-    return sorted(fails, key=lambda f: STAGES.index(f.stage))[0]
+    first = sorted(fails, key=lambda f: STAGES.index(f.stage))[0]
+    # PLC silent while the IFD runs ASCII with 8 data bits: the format is the
+    # most likely fix, so lead with it (bench: 8E1 failed on every baud rate).
+    if first.key == "plc_no_answer":
+        for f in findings:
+            if f.key == "ascii_8bit":
+                return f
+    return first

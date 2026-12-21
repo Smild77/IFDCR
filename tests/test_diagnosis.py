@@ -191,3 +191,36 @@ def test_both_sides_ok():
     sw.plc = _ok_probe()
     k = keys(diagnosis.diagnose(sw))
     assert "path_both_ok" in k and "system_hint" in k
+
+
+def test_ascii_8bit_leads_when_plc_silent():
+    # Bench 21 Dec 2026: 8E1 ASCII gave 0x0B on every baud rate; 7E1 fixed it.
+    s = Session()
+    net_ok(s)
+    s.ifd_read_tried, s.ifd = True, ifd(fmt="8E1")
+    s.plc = delta.PlcProbe(delta.PLC_NO_ANSWER, 1, 0x1000, None)
+    fs = diagnosis.diagnose(s)
+    assert diagnosis.root_cause(fs).key == "ascii_8bit"
+    assert "plc_no_answer" in keys(fs)
+    # 7E1 and still silent: the usual no-answer, no format hint
+    s.ifd = ifd(fmt="7E1")
+    fs = diagnosis.diagnose(s)
+    assert "ascii_8bit" not in keys(fs)
+    assert diagnosis.root_cause(fs).key == "plc_no_answer"
+
+
+def test_boot_codes_from_register_are_hidden():
+    s = Session()
+    net_ok(s)
+    s.ifd_read_tried, s.ifd = True, ifd(err=0xF1)
+    s.plc = _ok_probe()
+    fs = diagnosis.diagnose(s)
+    assert "code_F1" not in keys(fs) and "code_F0" not in keys(fs)
+
+
+def test_target_is_laptop_own_ip():
+    s = Session(expected_ip="169.254.84.236")
+    s.net.ran, s.net.adapter_up, s.net.target_is_self = True, True, True
+    fs = diagnosis.diagnose(s)
+    assert diagnosis.root_cause(fs).key == "target_is_laptop"
+    assert "ping_ok" not in keys(fs)

@@ -95,6 +95,22 @@ def test_next_suggestion_walks_bauds_then_formats():
         assert delta.BAUD_TO_KNOB[baud] and delta.FORMAT_TO_KNOB[fmt]
 
 
+def test_next_suggestion_fixes_format_first():
+    # Bench 21 Dec 2026: IFD at 1200 8E1 ASCII, PLC at 9600 7E1. Walking baud
+    # rates with 8E1 never worked; the first suggestion must change the format.
+    assert delta.next_suggestion(1200, "8E1", "ASCII", set()) == (9600, "7E1")
+    assert delta.next_suggestion(9600, "8E1", "ASCII", set()) == (9600, "7E1")
+    # the box's own format still comes right after the usual one
+    tried = {(b, "7E1") for b in delta.COMMON_BAUDS}
+    assert delta.next_suggestion(9600, "8E1", "ASCII", tried)[1] == "8E1"
+
+
+def test_ascii_8bit():
+    assert delta.ascii_8bit("ASCII", "8E1")
+    assert not delta.ascii_8bit("ASCII", "7E1")
+    assert not delta.ascii_8bit("RTU", "8N1")
+
+
 def test_scan_never_sends_write_codes(make_ifd):
     srv, c = make_ifd()
     info, _ = delta.read_ifd(c, [1, 255, 0])

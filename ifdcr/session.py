@@ -37,6 +37,7 @@ class NetResult:
     used_ip: str = ""
     port_open: bool | None = None
     mac: str = ""
+    target_is_self: bool = False
     ran: bool = False
 
 

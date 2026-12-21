@@ -232,22 +232,36 @@ FORMATS_BY_MODE = {
 
 def next_suggestion(current_baud: int | None, current_fmt: str | None, mode: str,
                     tried: set[tuple[int, str]]) -> tuple[int, str] | None:
-    """Next (baud, format) to try with the front knobs, most likely first:
-    keep the current format and walk the common baud rates, then change format."""
+    """Next (baud, format) to try with the front knobs, most likely first.
+
+    Bench finding: a wrong data format gives the same 0x0B "no answer" as a
+    wrong baud rate, so walking baud rates with a wrong format never works.
+    Start with the usual format for the mode (7E1 for ASCII, 8N1 for RTU),
+    then the box's current format, then the rest; walk the baud rates inside
+    each format, starting from the current baud rate."""
     formats = list(FORMATS_BY_MODE.get(mode, FORMATS_BY_MODE["ASCII"]))
-    if current_fmt in formats:
+    if current_fmt and current_fmt not in formats:
+        formats.insert(1, current_fmt)
+    elif current_fmt in formats[1:]:
         formats.remove(current_fmt)
-        formats.insert(0, current_fmt)
-    elif current_fmt:
-        formats.insert(0, current_fmt)
+        formats.insert(1, current_fmt)
+    bauds = list(COMMON_BAUDS)
+    if current_baud in bauds:
+        bauds.remove(current_baud)
+        bauds.insert(0, current_baud)
     seen = set(tried)
     if current_baud and current_fmt:
         seen.add((current_baud, current_fmt))
     for fmt in formats:
-        for baud in COMMON_BAUDS:
+        for baud in bauds:
             if (baud, fmt) not in seen:
                 return baud, fmt
     return None
+
+
+def ascii_8bit(mode: str | None, fmt: str | None) -> bool:
+    """ASCII mode with 8 data bits: allowed, but Delta PLCs use 7 bits in ASCII."""
+    return mode == "ASCII" and bool(fmt) and fmt[0] == "8"
 
 
 # ----------------------------------------------------------------- speed test
