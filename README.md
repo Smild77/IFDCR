@@ -45,7 +45,7 @@ PLCs with a built-in LAN port are supported too; the tool detects an IFD box by 
 2. The IFD answers its *own* registers on the unit ID equal to its address switch (0x11 → unit 17)
 3. BR4 / BR5 decode matches the front switches (format 7 = 8E1, 6 = 7E1; baud follows the BAUDRATE switch)
 4. Switch changes take effect **immediately**, no power cycle
-5. After a factory reset (RESET 2 s, F0) the box needs one power cycle before the IP really becomes 192.168.1.5
+5. After a factory reset (hold RESET 2 s, display shows F0) the box needs one power cycle before the IP really becomes 192.168.1.5
 6. A wrong data format gives the same 0x0B "no answer" as a wrong baud rate, so the helper changes the format first (ASCII → 7E1)
 7. BR9 can keep F1 (booting) for the whole session, so F0/F1 read from the box are not shown
 
