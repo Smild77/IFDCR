@@ -342,11 +342,16 @@
   "helper.worked_before": "ค่านี้เคยใช้ได้แล้วในรอบนี้ แปลว่าไม่ใช่ปัญหาค่า มีอะไรเปลี่ยนที่ตัวอุปกรณ์ ให้เช็คสายและไฟตามนี้:",
   "helper.guesses_done": "ลองไปแล้ว {n} ค่า PLC ยังไม่ตอบ หยุดหมุนปุ่มก่อน ให้เช็คสายและไฟตามนี้:",
   "helper.wiring_list": "1) PLC มีไฟ (ไฟ POWER ติด)\n2) ขั้ว 3 (D+) ของ IFD ไปที่ D+ ของ PLC, ขั้ว 2 (D-) ไปที่ D-, ขั้ว 1 (SG) ไปที่ GND\n3) ขันสกรูแน่นทุกขั้ว สายไม่ขาด ไม่หลวม (ลองดึงเบาๆ ทีละเส้น)\n4) สายเสียบอยู่ที่ช่อง COM ของ PLC ที่ระบบใช้จริง\nถ้าสายปกติทั้งหมด ให้ดูค่า COM ของ PLC ใน ISPSoft หรือใช้ตัวไล่หาค่าผ่าน USB-485 (เมนูเครื่องมือ)",
-  "helper.more_guesses": "สายปกติแล้ว — ลองค่าอื่นอีก 3 ค่า",
+  "helper.more_guesses": "เช็ค / แก้สายแล้ว — เริ่มหาค่าใหม่",
   "f.plc_lost_same_settings.title": "PLC ID {unit} เคยตอบที่ {baud} {fmt} {mode} แต่ตอนนี้ไม่ตอบ",
   "f.plc_lost_same_settings.fix": "ค่าถูกแน่นอนแล้ว (เคยใช้ได้) ให้เช็คว่า PLC มีไฟ และสาย RS-485 แน่น ไม่ขาด",
   "f.plc_lost_same_settings.where": "สาย RS-485: ขั้ว 3 (D+) / 2 (D-) / 1 (SG) ของ IFD และช่อง COM ของ PLC, ไฟเลี้ยง PLC",
   "f.check_wiring_after_guesses.title": "ลองไปแล้ว {n} ค่า PLC ID {unit} ยังไม่ตอบ",
   "f.check_wiring_after_guesses.fix": "หยุดเดาค่าก่อน เช็คไฟ PLC และสาย RS-485 ถ้าปกติ ให้ดูค่า COM ของ PLC ใน ISPSoft หรือใช้ USB-485 หาค่า",
-  "f.check_wiring_after_guesses.where": "สาย RS-485: ขั้ว 3 (D+) / 2 (D-) / 1 (SG) ของ IFD และช่อง COM ของ PLC, ไฟเลี้ยง PLC"
+  "f.check_wiring_after_guesses.where": "สาย RS-485: ขั้ว 3 (D+) / 2 (D-) / 1 (SG) ของ IFD และช่อง COM ของ PLC, ไฟเลี้ยง PLC",
+  "helper.not_turned": "กล่องยังเป็น {now_baud} {now_fmt} ไม่ใช่ {baud} {fmt} ที่แนะนำ ให้หมุน BAUDRATE เป็น {baud_knob} และ DATA FORMAT เป็น {fmt_knob} แล้วกด 'เช็คอีกครั้ง' (ครั้งนี้ไม่นับเป็นการลอง)",
+  "helper.lan_over": "เช็คสายแล้ว และลองอีก {n} ค่า PLC ยังไม่ตอบ การเช็คผ่าน LAN หาค่าต่อไม่ได้แล้ว ให้ดูค่า COM ของ PLC ใน ISPSoft (หรือถาม vendor) หรือใช้ตัวไล่หาค่าผ่าน USB-485 (เมนูเครื่องมือ)",
+  "f.lan_search_over.title": "เช็คสายแล้ว PLC ID {unit} ไม่ตอบทุกค่าที่ลอง",
+  "f.lan_search_over.fix": "หยุดเดาค่า ดูค่า COM ของ PLC (baud, format, ASCII/RTU, station ID) ใน ISPSoft หรือถาม vendor แล้วหมุนปุ่ม IFD ให้ตรง หรือใช้ USB-485 หาค่า",
+  "f.lan_search_over.where": "ค่า COM ของ PLC ใน ISPSoft (หรือถาม vendor)"
 }

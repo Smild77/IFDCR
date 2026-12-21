@@ -1,2 +1,2 @@
 """IFDCR — field diagnostic tool for Delta IFD9506/IFD9507 gateways and Delta PLCs."""
-__version__ = "0.4.1"
+__version__ = "0.4.2"

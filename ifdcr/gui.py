@@ -688,6 +688,7 @@ class App(tk.Tk):
         self._update_helper()
 
     def _device_job(self, logf):
+        pending = self.suggestion
         s = self.session
         ip = s.net.used_ip or s.expected_ip or net.FACTORY_IP
         s.ifd = None
@@ -726,11 +727,11 @@ class App(tk.Tk):
             for line in probe.trace:
                 logf(line)
             s.plc = probe
-            if info and probe.kind != delta.PLC_OK and info.rs485_baud and info.data_format:
-                s.tried_settings.add((info.rs485_baud, info.data_format))
-                s.failed_checks += 1
-            if info and probe.kind == delta.PLC_OK:
-                s.good_settings.add(s.current_setting())
+            if info and info.rs485_baud and info.data_format:
+                s.record_check(probe.kind == delta.PLC_OK, pending)
+                if s.knob_mismatch:
+                    logf("helper: box is on %s %s, suggested %s %s — switches not turned"
+                         % (*s.knob_mismatch[0], *s.knob_mismatch[1]))
             s.speed, s.speed_tried = None, False
             if probe.kind == delta.PLC_OK:
                 logf(t("log.speed", regs=s.sys_regs, timeout=s.sys_timeout))
@@ -764,9 +765,22 @@ class App(tk.Tk):
                                       mode=ifd.mode, station=f"{ifd.station:02X}", unit=s.plc_unit),
                   wraplength=760, justify="left").pack(anchor="w")
         bf = ttk.Frame(self.helper)
+        if s.knob_mismatch:
+            (nb, nf), (sb, sf) = s.knob_mismatch
+            self.suggestion = (sb, sf)
+            ttk.Label(self.helper, text=t("helper.not_turned", now_baud=nb, now_fmt=nf, baud=sb, fmt=sf,
+                                          baud_knob=delta.BAUD_TO_KNOB[sb],
+                                          fmt_knob=delta.FORMAT_TO_KNOB[sf]),
+                      font=self.f_bold, foreground=COLORS[WARN], wraplength=760,
+                      justify="left").pack(anchor="w", pady=6)
+            bf.pack(anchor="w", pady=(6, 0))
+            ttk.Button(bf, text="▶ " + t("helper.check_again"), command=self._run_device).pack(side="left")
+            return
         stop_key = None
         if s.setting_worked_before():
             stop_key = "helper.worked_before"
+        elif s.lan_search_over():
+            stop_key = "helper.lan_over"
         elif s.guesses_exhausted():
             stop_key = "helper.guesses_done"
         if stop_key:
@@ -774,8 +788,9 @@ class App(tk.Tk):
             self.suggestion = None
             ttk.Label(self.helper, text=t(stop_key, n=s.guesses_used()), font=self.f_bold,
                       foreground=COLORS[FAIL], wraplength=760, justify="left").pack(anchor="w", pady=(6, 2))
-            ttk.Label(self.helper, text=t("helper.wiring_list"), wraplength=760,
-                      justify="left").pack(anchor="w")
+            if stop_key != "helper.lan_over":
+                ttk.Label(self.helper, text=t("helper.wiring_list"), wraplength=760,
+                          justify="left").pack(anchor="w")
             log.info("helper: stop guessing (%s), tried %d", stop_key, s.guesses_used())
             bf.pack(anchor="w", pady=(6, 0))
             ttk.Button(bf, text="▶ " + t("helper.check_again"), command=self._run_device).pack(side="left")
@@ -811,8 +826,8 @@ class App(tk.Tk):
             ttk.Button(bf, text=t("helper.skip"), command=self._skip_suggestion).pack(side="left", padx=6)
 
     def _more_guesses(self) -> None:
-        self.session.guess_limit += 3
-        log.info("helper: wiring checked OK, 3 more guesses")
+        self.session.wiring_fixed()
+        log.info("helper: wiring checked/fixed, tried list cleared, 3 more guesses")
         self._update_helper()
 
     def _check_again(self) -> None:
@@ -902,6 +917,7 @@ class App(tk.Tk):
             self._new_check()
 
     def _new_check(self) -> None:
+        self.suggestion = None
         old = self.session
         self.session = Session(adapter=old.adapter, kind=old.kind, plc_unit=old.plc_unit,
                                probe_address=old.probe_address, probe_fc=old.probe_fc,
@@ -911,6 +927,7 @@ class App(tk.Tk):
 
     def _compare_other_side(self) -> None:
         """Same machine, laptop moved to the other side (box <-> switch); keep this result to compare."""
+        self.suggestion = None
         old = self.session
         snap = old.snapshot()
         self.session = Session(machine=old.machine, kind=old.kind, expected_ip=old.expected_ip or old.net.used_ip,

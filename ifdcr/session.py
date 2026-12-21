@@ -67,6 +67,8 @@ class Session:
     good_settings: set = field(default_factory=set)    # (baud, fmt, mode, unit) the PLC answered on
     failed_checks: int = 0           # device checks where the IFD answered but the PLC did not
     guess_limit: int = 3             # knob suggestions before we say "check the wiring"
+    wiring_checked: bool = False     # user confirmed the wiring after the first stop
+    knob_mismatch: tuple | None = None   # ((baud, fmt) now, (baud, fmt) suggested) if not turned
     usb485_hit: object | None = None
     trace: list[str] = field(default_factory=list)
 
@@ -94,6 +96,45 @@ class Session:
     def setting_worked_before(self) -> bool:
         cur = self.current_setting()
         return cur is not None and cur in self.good_settings
+
+    def record_check(self, ok: bool, pending: tuple | None) -> None:
+        """Book-keeping after one device check through the IFD.
+
+        ok      -- the PLC answered
+        pending -- the (baud, fmt) we had asked the user to set, if any
+        """
+        cur = self.current_setting()
+        self.knob_mismatch = None
+        if cur is None:
+            return
+        if ok:
+            # Start fresh next time: counters only make sense within one failure.
+            self.good_settings.add(cur)
+            self.tried_settings.clear()
+            self.failed_checks = 0
+            self.guess_limit = 3
+            self.wiring_checked = False
+            return
+        now = (cur[0], cur[1])
+        self.tried_settings.add(now)
+        if pending and now != tuple(pending):
+            # The box is not on the suggested setting: the switches were not
+            # turned (or turned wrong). Not a guess, ask again.
+            self.knob_mismatch = (now, tuple(pending))
+            return
+        self.failed_checks += 1
+
+    def wiring_fixed(self) -> None:
+        """User checked / fixed the wiring: settings tried on a broken cable prove
+        nothing (bench: the right setting was crossed off while D+ was pulled)."""
+        self.tried_settings.clear()
+        self.failed_checks = 1         # the current setting stays "the first check"
+        self.guess_limit = 3
+        self.wiring_checked = True
+        self.knob_mismatch = None
+
+    def lan_search_over(self) -> bool:
+        return self.wiring_checked and self.guesses_exhausted()
 
     def guesses_used(self) -> int:
         """Knob suggestions already tried: every failed check after the first one."""

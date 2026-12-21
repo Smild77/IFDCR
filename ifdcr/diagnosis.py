@@ -212,6 +212,8 @@ def _plc(s: Session, out: list[Finding]) -> None:
         # Same baud / format / mode / ID answered earlier: the settings are fine,
         # something physical changed (bench: D+ pulled -> 0x0B on known-good settings).
         out.append(Finding("plc", FAIL, "plc_lost_same_settings", "site", params))
+    elif k in (delta.PLC_NO_ANSWER, delta.GATEWAY_SILENT) and s.ifd and s.lan_search_over():
+        out.append(Finding("plc", FAIL, "lan_search_over", "vendor", params))
     elif k in (delta.PLC_NO_ANSWER, delta.GATEWAY_SILENT) and s.ifd and s.guesses_exhausted():
         out.append(Finding("plc", FAIL, "check_wiring_after_guesses", "site",
                            {**params, "n": s.guesses_used()}))
