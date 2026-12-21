@@ -72,11 +72,17 @@ def _panel(s: Session, out: list[Finding]) -> None:
         out.append(Finding("panel", PASS, "rs485_ok"))
 
     addr = knob_address(p.addr_hi, p.addr_lo)
-    if addr is not None and not (ADDRESS_MIN <= addr <= ADDRESS_MAX):
+    # Position 0 is not listed in Delta's tables. It is NOT called wrong: many boxes
+    # treat 0 as "use the software setting". The device check shows what is really used.
+    if addr == 0:
+        out.append(Finding("panel", WARN, "knob_addr_zero", "vendor", {"addr": "00"}))
+    elif addr is not None and not (ADDRESS_MIN <= addr <= ADDRESS_MAX):
         out.append(Finding("panel", FAIL, "knob_addr_invalid", "vendor", {"addr": f"{addr:02X}"}))
     if p.fmt and p.fmt not in FORMAT_KNOB:
         out.append(Finding("panel", FAIL, "knob_fmt_invalid", "vendor", {"knob": p.fmt}))
-    if p.baud and p.baud not in BAUD_KNOB:
+    if p.baud == "0":
+        out.append(Finding("panel", WARN, "knob_baud_zero", "vendor", {"knob": "0"}))
+    elif p.baud and p.baud not in BAUD_KNOB:
         out.append(Finding("panel", FAIL, "knob_baud_invalid", "vendor", {"knob": p.baud}))
 
     f = _code_finding("panel", p.display, addr, "display")
@@ -162,14 +168,20 @@ def _ifd(s: Session, out: list[Finding]) -> None:
             out.append(f)
     # front knobs vs what the box is actually running
     p = s.panel
-    if p.baud in BAUD_KNOB and info.rs485_baud and BAUD_KNOB[p.baud] != info.rs485_baud:
+    if p.baud == "0" and info.rs485_baud:
+        out.append(Finding("ifd", INFO, "knob_zero_actual",
+                           params={"what": "BAUDRATE", "reg": f"{info.rs485_baud} bps"}))
+    elif p.baud in BAUD_KNOB and info.rs485_baud and BAUD_KNOB[p.baud] != info.rs485_baud:
         out.append(Finding("ifd", WARN, "knob_vs_register", "site",
                            {"what": "baud", "knob": BAUD_KNOB[p.baud], "reg": info.rs485_baud}))
     if p.fmt in FORMAT_KNOB and info.data_format and FORMAT_KNOB[p.fmt] != info.data_format:
         out.append(Finding("ifd", WARN, "knob_vs_register", "site",
                            {"what": "format", "knob": FORMAT_KNOB[p.fmt], "reg": info.data_format}))
     addr = knob_address(p.addr_hi, p.addr_lo)
-    if addr is not None and info.station and addr != info.station:
+    if addr == 0 and info.station:
+        out.append(Finding("ifd", INFO, "knob_zero_actual",
+                           params={"what": "SLAVE ADDRESS", "reg": f"{info.station:02X}"}))
+    elif addr is not None and info.station and addr != info.station:
         out.append(Finding("ifd", WARN, "knob_vs_register", "site",
                            {"what": "address", "knob": f"{addr:02X}", "reg": f"{info.station:02X}"}))
 

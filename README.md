@@ -26,6 +26,8 @@ PLC ──RS-485── IFD9506/9507 ──LAN── laptop        (or: PLC with 
 | 4. Device check | Reads the IFD's own settings (model, firmware, station, baud, format, ASCII/RTU, error code), then asks the PLC for one register **through** the IFD. If the PLC does not answer, it tells you which knob position to try next |
 | 5. Summary | Main problem + who fixes it. **Save to Excel** (`IFDCR_results.xlsx`, one row per check) or **Don't save**. Copy as text for LINE/e-mail |
 
+Since v0.3 every problem says **where to fix it** (*Fix at*: e.g. "BAUDRATE switch on the IFD front", "IFD terminals 3 / 2", "DCISoft → IP Filter") and **what to do**. Switch position 0 on SLAVE ADDRESS / BAUDRATE is not in Delta's tables, so it is shown as a warning and the device check reports the value the box really uses.
+
 Also in v0.2:
 
 - **Speed test** — settings can match and the system still gets nothing, because at a low baud rate one poll of many registers takes longer than the system timeout. After the PLC answers, IFDCR reads blocks of registers, estimates the time for the number of registers the system reads (default 100) and compares it with the system timeout (default 3 s). If too slow it says which baud rate is enough (e.g. *9600 → 38400, BAUDRATE knob A*).

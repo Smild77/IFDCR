@@ -68,10 +68,24 @@ def test_knob_vs_register_and_invalid_knobs():
     s = Session()
     net_ok(s)
     s.panel.baud, s.panel.fmt = "9", "4"       # 19200, invalid format code
-    s.panel.addr_hi, s.panel.addr_lo = "0", "0"
+    s.panel.addr_hi, s.panel.addr_lo = "F", "8"  # F8: outside 01-F7
     s.ifd_read_tried, s.ifd = True, ifd(baud=9600)
     k = keys(diagnosis.diagnose(s))
     assert "knob_vs_register" in k and "knob_fmt_invalid" in k and "knob_addr_invalid" in k
+
+
+def test_switch_position_zero_is_a_warning_and_shows_real_value():
+    s = Session()
+    s.panel.addr_hi, s.panel.addr_lo, s.panel.baud = "0", "0", "0"
+    fs = diagnosis.diagnose(s)
+    lv = {f.key: f.level for f in fs}
+    assert lv["knob_addr_zero"] == "warn" and lv["knob_baud_zero"] == "warn"
+    assert "knob_addr_invalid" not in lv and "knob_baud_invalid" not in lv
+    net_ok(s)
+    s.ifd_read_tried, s.ifd = True, ifd(baud=115200, station=1)
+    actual = [f for f in diagnosis.diagnose(s) if f.key == "knob_zero_actual"]
+    assert {f.params["reg"] for f in actual} == {"115200 bps", "01"}
+    assert "knob_vs_register" not in keys(diagnosis.diagnose(s))
 
 
 def test_display_shows_address_is_ok():

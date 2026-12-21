@@ -7,7 +7,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from .diagnosis import Finding, overall, root_cause
-from .i18n import t
+from .i18n import t, has
 from .paths import data_dir
 from .session import Session
 
@@ -15,10 +15,10 @@ FILE_NAME = "IFDCR_results.xlsx"
 HEADERS = ["Date/Time", "Machine", "Device type", "Laptop at", "Expected IP", "Found IP", "MAC",
            "IFD model", "Firmware", "IFD station", "RS-485 baud", "Data format", "Mode",
            "PLC ID", "PLC result", "Speed", "Compared with", "Overall", "Main problem",
-           "Who fixes", "All findings", "Note"]
+           "Fix at", "What to do", "Who fixes", "All findings", "Note"]
 WIDTHS = {"Date/Time": 17, "Machine": 14, "Device type": 12, "Laptop at": 10, "Expected IP": 14,
           "Found IP": 14, "MAC": 17, "Main problem": 40, "All findings": 70, "Note": 25,
-          "Speed": 22, "Compared with": 16}
+          "Speed": 22, "Compared with": 16, "Fix at": 36, "What to do": 50}
 FILLS = {"pass": "C6EFCE", "info": "DDEBF7", "warn": "FFEB9C", "fail": "FFC7CE"}
 
 
@@ -75,6 +75,8 @@ def save(session: Session, findings: list[Finding], note: str = "") -> Path:
         "Compared with": f"{t('tap.' + prev['tap'])} {prev['time']}" if prev else "",
         "Overall": lvl.upper(),
         "Main problem": t("f." + rc.key + ".title", **rc.params) if rc else "",
+        "Fix at": t("f." + rc.key + ".where", **rc.params) if rc and has("f." + rc.key + ".where") else "",
+        "What to do": t("f." + rc.key + ".fix", **rc.params) if rc and has("f." + rc.key + ".fix") else "",
         "Who fixes": t("owner." + rc.owner) if rc else "",
         "All findings": all_text,
         "Note": note,

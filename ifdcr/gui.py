@@ -15,7 +15,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from . import __version__, delta, diagnosis, excel, modbus, net, usb485
 from .diagnosis import PASS, INFO, WARN, FAIL
-from .i18n import t, set_language, get_language, LANGUAGES
+from .i18n import t, has, set_language, get_language, LANGUAGES
 from .paths import data_dir, logs_dir
 from .session import Session, KIND_IFD, KIND_PLC_LAN, TAP_DIRECT, TAP_SWITCH
 
@@ -39,6 +39,16 @@ def parse_int(text: str) -> int | None:
         return int(text, 16) if text.startswith("0x") else int(text)
     except ValueError:
         return None
+
+
+def finding_where(f) -> str:
+    key = "f." + f.key + ".where"
+    return t(key, **f.params) if has(key) else ""
+
+
+def finding_fix(f) -> str:
+    key = "f." + f.key + ".fix"
+    return t(key, **f.params) if has(key) else ""
 
 
 def _parse_float(text: str) -> float | None:
@@ -500,6 +510,7 @@ class App(tk.Tk):
                 txt = f"→ {delta.FORMAT_KNOB.get(p.fmt, t('panel.invalid'))}" if p.fmt else ""
             else:
                 txt = (f"→ {delta.BAUD_KNOB[p.baud]} bps" if p.baud in delta.BAUD_KNOB
+                       else f"→ {t('panel.not_in_manual')}" if p.baud == "0"
                        else (f"→ {t('panel.invalid')}" if p.baud else ""))
             lbl.configure(text=txt)
         tmp = Session(kind=KIND_IFD, panel=p)
@@ -786,7 +797,12 @@ class App(tk.Tk):
         self.saved = False
         if rc:
             title = t("sum.problem", title=t("f." + rc.key + ".title", **rc.params))
-            sub = t("sum.who", owner=t("owner." + rc.owner)) + "   " + t("f." + rc.key + ".fix", **rc.params)
+            parts = []
+            if finding_where(rc):
+                parts.append(t("sum.where", where=finding_where(rc)))
+            if finding_fix(rc):
+                parts.append(t("common.do", fix=finding_fix(rc)))
+            sub = "\n".join(parts)
             color = COLORS[FAIL]
         elif not fs or (s.plc is None):
             title, sub, color = t("sum.incomplete"), t("sum.incomplete_sub"), COLORS[WARN]
@@ -876,8 +892,10 @@ class App(tk.Tk):
             lines.append(f"{ICONS[f.level]} [{t('stage.' + f.stage)}] "
                          f"{t('f.' + f.key + '.title', **f.params)}")
             if f.level in (FAIL, WARN):
-                lines.append(f"   → {t('f.' + f.key + '.fix', **f.params)} "
-                             f"({t('owner.' + f.owner)})")
+                if finding_where(f):
+                    lines.append("   " + t("common.where", where=finding_where(f)))
+                if finding_fix(f):
+                    lines.append("   " + t("common.do", fix=finding_fix(f)))
         self.clipboard_clear()
         self.clipboard_append("\n".join(lines))
         self.status.configure(text=t("sum.copied"))
@@ -891,7 +909,7 @@ class App(tk.Tk):
             txt.tag_configure(lvl, foreground=c, font=self.f_bold)
         txt.tag_configure("title", font=self.f_bold)
         txt.tag_configure("fix", lmargin1=26, lmargin2=26, foreground="#24292f")
-        txt.tag_configure("owner", lmargin1=26, lmargin2=26, foreground="#57606a", font=self.f_small)
+        txt.tag_configure("where", lmargin1=26, lmargin2=26, foreground=ACCENT, font=self.f_bold)
         txt.tag_configure("muted", foreground="#57606a")
         txt.configure(state="disabled")
         return txt
@@ -907,12 +925,14 @@ class App(tk.Tk):
             stage = f"[{t('stage.' + f.stage)}] " if show_stage else ""
             txt.insert("end", f"{ICONS[f.level]}  ", f.level)
             txt.insert("end", stage + t("f." + f.key + ".title", **f.params) + "\n", "title")
-            fix_key = "f." + f.key + ".fix"
-            fix = t(fix_key, **f.params)
-            if fix and fix != fix_key and f.level != PASS:
-                txt.insert("end", "→ " + fix + "\n", "fix")
-            if f.owner != "none" and f.level in (FAIL, WARN):
-                txt.insert("end", t("common.owner", owner=t("owner." + f.owner)) + "\n", "owner")
+            if f.level in (FAIL, WARN):
+                where, fix = finding_where(f), finding_fix(f)
+                if where:
+                    txt.insert("end", t("common.where", where=where) + "\n", "where")
+                if fix:
+                    txt.insert("end", t("common.do", fix=fix) + "\n", "fix")
+            elif f.level == INFO and finding_fix(f):
+                txt.insert("end", "→ " + finding_fix(f) + "\n", "fix")
             txt.insert("end", "\n")
         txt.configure(state="disabled")
 

@@ -40,3 +40,14 @@ def test_placeholders_match_between_languages():
         want = set(ph.findall(text))
         for lang in ("th", "zh"):
             assert set(ph.findall(LOC[lang][key])) == want, (lang, key)
+
+
+def test_every_problem_says_where_to_fix():
+    """Each finding that can be a warning or failure must say WHERE to fix it."""
+    diag = (ROOT / "diagnosis.py").read_text(encoding="utf-8")
+    keys = set(re.findall(r'Finding\("\w+",\s*(?:FAIL|WARN)[^,]*,\s*"([a-z0-9_]+)"', diag))
+    keys |= {"plc_direct_silent", "gateway_silent", "speed_slow_any", "speed_warn_any"}
+    keys |= {f"code_{c}" for c, owner in delta.DISPLAY_CODES.items() if owner != "none"}
+    assert len(keys) > 25
+    missing = [k for k in keys if f"f.{k}.where" not in LOC["en"]]
+    assert not missing, missing
