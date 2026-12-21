@@ -39,16 +39,15 @@ Optional **USB-485 scanner** (Tools menu): connect the PLC's RS-485 wires to a U
 
 PLCs with a built-in LAN port are supported too; the tool detects an IFD box by itself (model code `0x0200` = IFD9506, `0x0201` = IFD9507).
 
-## Still to confirm on real hardware
+## Confirmed on the bench (IFD9506 V2.06 + AS320T, 21 Dec 2026)
 
-These are not stated clearly in Delta's manuals; the tool tries the likely options and logs what it found:
-
-1. Modbus TCP port of the IFD (default **502**)
-2. Which Modbus unit ID returns the IFD's *own* registers (tries the address switch value, 255, 0, 1)
-3. Bit layout of BR4 (data format / ASCII-RTU) — compare the decoded value with the front switches
-4. Whether switch changes need a power cycle
-
-Please send the log file (Tools → Open log folder) after the first bench test.
+1. Modbus TCP port **502**
+2. The IFD answers its *own* registers on the unit ID equal to its address switch (0x11 → unit 17)
+3. BR4 / BR5 decode matches the front switches (format 7 = 8E1, 6 = 7E1; baud follows the BAUDRATE switch)
+4. Switch changes take effect **immediately**, no power cycle
+5. After a factory reset (RESET 2 s, F0) the box needs one power cycle before the IP really becomes 192.168.1.5
+6. A wrong data format gives the same 0x0B "no answer" as a wrong baud rate, so the helper changes the format first (ASCII → 7E1)
+7. BR9 can keep F1 (booting) for the whole session, so F0/F1 read from the box are not shown
 
 ## Files it creates (next to the exe)
 
